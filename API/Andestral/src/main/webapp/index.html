@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101820">
+    <meta name="color-scheme" content="dark light">
+    <title>Andestral</title>
+    <link rel="stylesheet" href="pages/files/temes/theme.css">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main id="app-root" class="app-root">
+        <section class="boot-screen" aria-label="Cargando aplicación">
+            <div class="boot-glow boot-glow-one" aria-hidden="true"></div>
+            <div class="boot-glow boot-glow-two" aria-hidden="true"></div>
+            <div class="boot-grid" aria-hidden="true"></div>
+
+            <div class="boot-content">
+                <div class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 64 64" role="presentation">
+                        <path d="M32 8 52 19.5v25L32 56 12 44.5v-25L32 8Z" />
+                        <path d="M32 19v26M19 32h26" />
+                        <circle cx="32" cy="32" r="4" />
+                    </svg>
+                </div>
+                <p class="eyebrow">ESPACIO DE TRABAJO</p>
+                <h1 class="boot-title">Andestral<span class="title-period">.</span></h1>
+                <p class="boot-caption">Preparando todo para ti</p>
+
+                <div class="loader-track" role="progressbar" aria-label="Cargando">
+                    <span class="loader-progress"></span>
+                </div>
+                <p class="boot-status" aria-live="polite">Iniciando experiencia</p>
+            </div>
+
+            <div class="boot-footer"><span class="status-light"></span> Un espacio listo para empezar</div>
+        </section>
+    </main>
+
+    <div class="theme-switch">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Cambiar tema" title="Cambiar tema">
+            <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+            <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.2A8.5 8.5 0 0 1 8.8 3.8 8.5 8.5 0 1 0 20.2 15.2Z"/></svg>
+        </button>
+    </div>
+
+    <script src="services/config.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
