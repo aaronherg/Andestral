@@ -11,13 +11,22 @@ fun main() {
     initKoin()
 
     application {
+        val estado = WindowState(placement = WindowPlacement.Maximized)
         Window(
             onCloseRequest = ::exitApplication,
             icon = painterResource("logotipo_clean.png"),
             title = "Andestral",
-            state = WindowState(placement = WindowPlacement.Maximized)
+            state = estado,
+            undecorated = true,
+            transparent = true
         ) {
-            App()
+            MarcoVentana(
+                titulo = "Andestral",
+                estado = estado,
+                alCerrar = ::exitApplication
+            ) {
+                App()
+            }
         }
     }
 }
