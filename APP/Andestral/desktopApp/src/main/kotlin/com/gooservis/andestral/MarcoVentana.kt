@@ -67,7 +67,7 @@ import java.awt.Toolkit
 enum class EstiloVentana { WINDOWS, LINUX, MAC }
 
 fun estiloVentana(): EstiloVentana {
-    val so = System.getProperty("os.name", "").lowercase()
+    val so = System.getProperty("ventana.estilo", System.getProperty("os.name", "")).lowercase()
     return when {
         so.contains("mac") || so.contains("darwin") -> EstiloVentana.MAC
         so.contains("win") -> EstiloVentana.WINDOWS
@@ -90,8 +90,8 @@ fun FrameWindowScope.MarcoVentana(
     LaunchedEffect(Unit) { window.minimumSize = Dimension(ANCHO_MINIMO, ALTO_MINIMO) }
     when (remember { estiloVentana() }) {
         EstiloVentana.WINDOWS -> MarcoWindows(titulo, estado, alCerrar, contenido)
-        EstiloVentana.MAC -> MarcoMac(titulo, contenido)
-        EstiloVentana.LINUX -> MarcoLinux(titulo, alCerrar, contenido)
+        EstiloVentana.MAC -> MarcoLinux(titulo, alCerrar, contenido, simulaMac = true)
+        EstiloVentana.LINUX -> MarcoLinux(titulo, alCerrar, contenido, simulaMac = false)
     }
 }
 
@@ -136,25 +136,11 @@ private fun FrameWindowScope.MarcoWindows(
 }
 
 @Composable
-private fun FrameWindowScope.MarcoMac(titulo: String, contenido: @Composable () -> Unit) {
-    SideEffect {
-        window.rootPane.putClientProperty("apple.awt.fullWindowContent", true)
-        window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
-        window.rootPane.putClientProperty("apple.awt.windowTitleVisible", false)
-    }
-    Column(modifier = Modifier.fillMaxSize().background(BackgroundMain)) {
-        Box(modifier = Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.Center) {
-            MarcaTitulo(titulo, centrada = true)
-        }
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) { contenido() }
-    }
-}
-
-@Composable
 private fun FrameWindowScope.MarcoLinux(
     titulo: String,
     alCerrar: () -> Unit,
-    contenido: @Composable () -> Unit
+    contenido: @Composable () -> Unit,
+    simulaMac: Boolean
 ) {
     var maximizada by remember { mutableStateOf(false) }
     var normales by remember { mutableStateOf<Rectangle?>(null) }
@@ -225,16 +211,23 @@ private fun FrameWindowScope.MarcoLinux(
                             )
                         }
                 )
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(end = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.weight(1f)) { MarcaTitulo(titulo) }
-                    BotonLinux(Glifo.MINIMIZAR, { minimizar() })
-                    Spacer(modifier = Modifier.width(8.dp))
-                    BotonLinux(if (maximizada) Glifo.RESTAURAR else Glifo.MAXIMIZAR, { alternar() })
-                    Spacer(modifier = Modifier.width(8.dp))
-                    BotonLinux(Glifo.CERRAR, alCerrar, cierre = true)
+                if (simulaMac) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        MarcaTitulo(titulo, centrada = true)
+                    }
+                    SemaforoMac({ alCerrar() }, { minimizar() }, { alternar() })
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(end = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) { MarcaTitulo(titulo) }
+                        BotonLinux(Glifo.MINIMIZAR, { minimizar() })
+                        Spacer(modifier = Modifier.width(8.dp))
+                        BotonLinux(if (maximizada) Glifo.RESTAURAR else Glifo.MAXIMIZAR, { alternar() })
+                        Spacer(modifier = Modifier.width(8.dp))
+                        BotonLinux(Glifo.CERRAR, alCerrar, cierre = true)
+                    }
                 }
             }
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) { contenido() }
@@ -280,6 +273,36 @@ private fun BotonWindows(glifo: Glifo, alClic: () -> Unit, cierre: Boolean = fal
         contentAlignment = Alignment.Center
     ) {
         DibujoGlifo(glifo, Color.White.copy(alpha = if (encima && cierre) 1f else 0.88f), 10.dp, 1.2f)
+    }
+}
+
+@Composable
+private fun SemaforoMac(cerrar: () -> Unit, minimizar: () -> Unit, maximizar: () -> Unit) {
+    val interaccion = remember { MutableInteractionSource() }
+    val encima by interaccion.collectIsHoveredAsState()
+    Row(
+        modifier = Modifier.padding(start = 14.dp).fillMaxHeight().hoverable(interaccion),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BotonMac(Color(0xFFFF5F57), Glifo.CERRAR, encima, cerrar)
+        Spacer(modifier = Modifier.width(8.dp))
+        BotonMac(Color(0xFFFEBC2E), Glifo.MINIMIZAR, encima, minimizar)
+        Spacer(modifier = Modifier.width(8.dp))
+        BotonMac(Color(0xFF28C840), Glifo.MAXIMIZAR, encima, maximizar)
+    }
+}
+
+@Composable
+private fun BotonMac(color: Color, glifo: Glifo, mostrarGlifo: Boolean, alClic: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(12.dp)
+            .clip(CircleShape)
+            .background(color)
+            .pointerInput(Unit) { detectTapGestures(onTap = { alClic() }) },
+        contentAlignment = Alignment.Center
+    ) {
+        if (mostrarGlifo) DibujoGlifo(glifo, Color.Black.copy(alpha = 0.55f), 6.dp, 1.1f)
     }
 }
 
