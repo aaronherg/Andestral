@@ -103,6 +103,11 @@ private fun FrameWindowScope.MarcoWindows(
 ) {
     val densidad = LocalDensity.current.density
     LaunchedEffect(Unit) { NativoWindows.instalar(window) }
+    SideEffect {
+        val fondo = java.awt.Color(0x17, 0x17, 0x19)
+        window.background = fondo
+        window.contentPane.background = fondo
+    }
     SideEffect { NativoWindows.geometria(AltoBarra.value * densidad, AnchoBotonWindows.value * 3 * densidad) }
     val maximizada = estado.placement == WindowPlacement.Maximized
     Column(modifier = Modifier.fillMaxSize().background(BackgroundMain)) {
