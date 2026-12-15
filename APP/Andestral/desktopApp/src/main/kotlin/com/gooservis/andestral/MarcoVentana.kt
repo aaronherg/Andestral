@@ -75,6 +75,11 @@ fun estiloVentana(): EstiloVentana {
     }
 }
 
+fun macNativo(): Boolean {
+    val so = System.getProperty("os.name", "").lowercase()
+    return (so.contains("mac") || so.contains("darwin")) && System.getProperty("ventana.mac", "propia") == "nativa"
+}
+
 private const val ANCHO_MINIMO = 520
 private const val ALTO_MINIMO = 360
 private val AltoBarra = 36.dp
@@ -90,7 +95,7 @@ fun FrameWindowScope.MarcoVentana(
     LaunchedEffect(Unit) { window.minimumSize = Dimension(ANCHO_MINIMO, ALTO_MINIMO) }
     when (remember { estiloVentana() }) {
         EstiloVentana.WINDOWS -> MarcoWindows(titulo, estado, alCerrar, contenido)
-        EstiloVentana.MAC -> MarcoLinux(titulo, alCerrar, contenido, simulaMac = true)
+        EstiloVentana.MAC -> if (macNativo()) MarcoMac(titulo, contenido) else MarcoLinux(titulo, alCerrar, contenido, simulaMac = true)
         EstiloVentana.LINUX -> MarcoLinux(titulo, alCerrar, contenido, simulaMac = false)
     }
 }
@@ -130,6 +135,21 @@ private fun FrameWindowScope.MarcoWindows(
                 { NativoWindows.comando(window, if (NativoWindows.estaMaximizada(window)) SC_RESTORE else SC_MAXIMIZE) }
             )
             BotonWindows(Glifo.CERRAR, alCerrar, cierre = true)
+        }
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) { contenido() }
+    }
+}
+
+@Composable
+private fun FrameWindowScope.MarcoMac(titulo: String, contenido: @Composable () -> Unit) {
+    SideEffect {
+        window.rootPane.putClientProperty("apple.awt.fullWindowContent", true)
+        window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
+        window.rootPane.putClientProperty("apple.awt.windowTitleVisible", false)
+    }
+    Column(modifier = Modifier.fillMaxSize().background(BackgroundMain)) {
+        Box(modifier = Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.Center) {
+            MarcaTitulo(titulo, centrada = true)
         }
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) { contenido() }
     }
