@@ -17,7 +17,7 @@ fun main() {
     application {
         val estilo = remember { estiloVentana() }
         val estado = rememberWindowState(
-            placement = if (macNativo()) WindowPlacement.Maximized else WindowPlacement.Floating,
+            placement = WindowPlacement.Floating,
             position = WindowPosition(androidx.compose.ui.Alignment.Center),
             size = DpSize(1100.dp, 720.dp)
         )
@@ -26,8 +26,8 @@ fun main() {
             icon = painterResource("logotipo_clean.png"),
             title = "Andestral",
             state = estado,
-            undecorated = !macNativo(),
-            transparent = estilo != EstiloVentana.WINDOWS && !macNativo()
+            undecorated = true,
+            transparent = estilo != EstiloVentana.WINDOWS
         ) {
             MarcoVentana(
                 titulo = "Andestral",
