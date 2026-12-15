@@ -17,3 +17,8 @@ target/
 
 *.jks
 !gradle-wrapper.jar
+
+**/bin/
+.project
+.classpath
+.settings/
