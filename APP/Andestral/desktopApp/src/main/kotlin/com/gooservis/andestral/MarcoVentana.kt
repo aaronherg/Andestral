@@ -90,13 +90,14 @@ fun FrameWindowScope.MarcoVentana(
     titulo: String,
     estado: WindowState,
     alCerrar: () -> Unit,
+    maximizarAlIniciar: Boolean = true,
     contenido: @Composable () -> Unit
 ) {
     LaunchedEffect(Unit) { window.minimumSize = Dimension(ANCHO_MINIMO, ALTO_MINIMO) }
     when (remember { estiloVentana() }) {
-        EstiloVentana.WINDOWS -> MarcoWindows(titulo, estado, alCerrar, contenido)
-        EstiloVentana.MAC -> if (macNativo()) MarcoMac(titulo, contenido) else MarcoLinux(titulo, alCerrar, contenido, simulaMac = true)
-        EstiloVentana.LINUX -> MarcoLinux(titulo, alCerrar, contenido, simulaMac = false)
+        EstiloVentana.WINDOWS -> MarcoWindows(titulo, estado, alCerrar, maximizarAlIniciar, contenido)
+        EstiloVentana.MAC -> if (macNativo()) MarcoMac(titulo, contenido) else MarcoLinux(titulo, alCerrar, maximizarAlIniciar, contenido, simulaMac = true)
+        EstiloVentana.LINUX -> MarcoLinux(titulo, alCerrar, maximizarAlIniciar, contenido, simulaMac = false)
     }
 }
 
@@ -105,10 +106,11 @@ private fun FrameWindowScope.MarcoWindows(
     titulo: String,
     estado: WindowState,
     alCerrar: () -> Unit,
+    maximizarAlIniciar: Boolean,
     contenido: @Composable () -> Unit
 ) {
     val densidad = LocalDensity.current.density
-    LaunchedEffect(Unit) { NativoWindows.instalar(window) }
+    LaunchedEffect(Unit) { NativoWindows.instalar(window, maximizarAlIniciar) }
     SideEffect {
         val fondo = java.awt.Color(0x17, 0x17, 0x19)
         window.background = fondo
@@ -172,6 +174,7 @@ private fun FrameWindowScope.MarcoMac(titulo: String, contenido: @Composable () 
 private fun FrameWindowScope.MarcoLinux(
     titulo: String,
     alCerrar: () -> Unit,
+    maximizarAlIniciar: Boolean,
     contenido: @Composable () -> Unit,
     simulaMac: Boolean
 ) {
@@ -204,9 +207,13 @@ private fun FrameWindowScope.MarcoLinux(
 
     LaunchedEffect(Unit) {
         val u = utilizable()
-        normales = Rectangle(u.x + (u.width - 1100) / 2, u.y + (u.height - 720) / 2, 1100, 720)
-        window.bounds = u
-        maximizada = true
+        if (maximizarAlIniciar) {
+            normales = Rectangle(u.x + (u.width - 1100) / 2, u.y + (u.height - 720) / 2, 1100, 720)
+            window.bounds = u
+            maximizada = true
+        } else {
+            normales = window.bounds
+        }
     }
 
     val forma = if (maximizada) RectangleShape else RoundedCornerShape(12.dp)

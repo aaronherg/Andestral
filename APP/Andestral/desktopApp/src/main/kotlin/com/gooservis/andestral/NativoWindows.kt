@@ -5,7 +5,9 @@ import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.win32.StdCallLibrary
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private interface User32Lib : StdCallLibrary {
     fun GetWindowLongW(hWnd: Pointer, nIndex: Int): Int
@@ -16,6 +18,7 @@ private interface User32Lib : StdCallLibrary {
     fun SetWindowPos(hWnd: Pointer, despues: Pointer?, x: Int, y: Int, cx: Int, cy: Int, flags: Int): Boolean
     fun GetWindowRect(hWnd: Pointer, rect: Pointer): Boolean
     fun IsZoomed(hWnd: Pointer): Boolean
+    fun IsWindowVisible(hWnd: Pointer): Boolean
     fun PostMessageW(hWnd: Pointer, msg: Int, wParam: Long, lParam: Long): Boolean
     fun GetDpiForWindow(hWnd: Pointer): Int
     fun GetSystemMetricsForDpi(indice: Int, dpi: Int): Int
@@ -213,18 +216,14 @@ object NativoWindows {
         u.PostMessageW(Pointer(ventana.windowHandle), WM_SYSCOMMAND, comando.toLong(), 0L)
     }
 
-    suspend fun instalar(ventana: ComposeWindow) {
+    suspend fun instalar(ventana: ComposeWindow, maximizar: Boolean = true) {
         val u = user32 ?: return
-        var raiz: Pointer? = null
-        for (i in 0 until 40) {
-            val h = ventana.windowHandle
-            if (h != 0L) {
-                raiz = Pointer(h)
-                break
-            }
-            delay(50)
+        var h = ventana.windowHandle
+        while (h == 0L) {
+            delay(100)
+            h = ventana.windowHandle
         }
-        val hRaiz = raiz ?: return
+        val hRaiz = Pointer(h)
         if (enlazados.add(Pointer.nativeValue(hRaiz))) {
             val estilo = u.GetWindowLongW(hRaiz, GWL_STYLE)
             u.SetWindowLongW(hRaiz, GWL_STYLE, estilo or WS_THICKFRAME or WS_MAXIMIZEBOX or WS_MINIMIZEBOX)
@@ -235,12 +234,21 @@ object NativoWindows {
             }
             u.SetWindowPos(hRaiz, null, 0, 0, 0, 0, SWP_FLAGS)
             redondear(hRaiz)
-            delay(150)
-            u.PostMessageW(hRaiz, WM_SYSCOMMAND, SC_MAXIMIZE.toLong(), 0L)
         }
-        for (i in 0 until 40) {
-            enlazarHijos(u, hRaiz)
-            delay(250)
+        coroutineScope {
+            if (maximizar) {
+                launch {
+                    while (!u.IsWindowVisible(hRaiz)) delay(200)
+                    delay(150)
+                    u.PostMessageW(hRaiz, WM_SYSCOMMAND, SC_MAXIMIZE.toLong(), 0L)
+                }
+            }
+            launch {
+                for (i in 0 until 40) {
+                    enlazarHijos(u, hRaiz)
+                    delay(250)
+                }
+            }
         }
     }
 
