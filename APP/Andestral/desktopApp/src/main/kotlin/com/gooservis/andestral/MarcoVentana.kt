@@ -2,11 +2,10 @@ package com.gooservis.andestral
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.window.WindowDraggableArea
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -26,8 +25,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -48,11 +51,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
+import androidx.compose.foundation.window.WindowDraggableArea
 import com.gooservis.andestral.ui.theme.BackgroundMain
 import com.gooservis.andestral.ui.theme.BorderColor
 import com.gooservis.andestral.ui.theme.PrimaryText
 import com.gooservis.andestral.ui.theme.SecondaryText
 import java.awt.Cursor
+import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 import java.awt.MouseInfo
 import java.awt.Rectangle
@@ -61,7 +66,7 @@ import java.awt.Toolkit
 enum class EstiloVentana { WINDOWS, LINUX, MAC }
 
 fun estiloVentana(): EstiloVentana {
-    val so = System.getProperty("ventana.estilo", System.getProperty("os.name", "")).lowercase()
+    val so = System.getProperty("os.name", "").lowercase()
     return when {
         so.contains("mac") || so.contains("darwin") -> EstiloVentana.MAC
         so.contains("win") -> EstiloVentana.WINDOWS
@@ -69,10 +74,10 @@ fun estiloVentana(): EstiloVentana {
     }
 }
 
-private val RadioVentana = 12.dp
-private val GrosorBorde = 6.dp
 private const val ANCHO_MINIMO = 520
 private const val ALTO_MINIMO = 360
+private val AltoBarra = 36.dp
+private val AnchoBotonWindows = 46.dp
 
 @Composable
 fun FrameWindowScope.MarcoVentana(
@@ -81,30 +86,95 @@ fun FrameWindowScope.MarcoVentana(
     alCerrar: () -> Unit,
     contenido: @Composable () -> Unit
 ) {
-    val estilo = remember { estiloVentana() }
-    val maximizada = estado.placement == WindowPlacement.Maximized
-
-    LaunchedEffect(Unit) {
-        window.minimumSize = java.awt.Dimension(ANCHO_MINIMO, ALTO_MINIMO)
+    LaunchedEffect(Unit) { window.minimumSize = Dimension(ANCHO_MINIMO, ALTO_MINIMO) }
+    when (remember { estiloVentana() }) {
+        EstiloVentana.WINDOWS -> MarcoWindows(titulo, estado, alCerrar, contenido)
+        EstiloVentana.MAC -> MarcoMac(titulo, contenido)
+        EstiloVentana.LINUX -> MarcoLinux(titulo, alCerrar, contenido)
     }
-    LaunchedEffect(estado.placement) {
+}
+
+@Composable
+private fun FrameWindowScope.MarcoWindows(
+    titulo: String,
+    estado: WindowState,
+    alCerrar: () -> Unit,
+    contenido: @Composable () -> Unit
+) {
+    val densidad = LocalDensity.current.density
+    LaunchedEffect(Unit) { NativoWindows.instalar(window) }
+    SideEffect { NativoWindows.geometria(AltoBarra.value * densidad, AnchoBotonWindows.value * 3 * densidad) }
+    val maximizada = estado.placement == WindowPlacement.Maximized
+    Column(modifier = Modifier.fillMaxSize().background(BackgroundMain)) {
+        Row(modifier = Modifier.fillMaxWidth().height(AltoBarra), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.weight(1f)) { MarcaTitulo(titulo) }
+            BotonWindows(Glifo.MINIMIZAR, { NativoWindows.comando(window, SC_MINIMIZE) })
+            BotonWindows(
+                if (maximizada) Glifo.RESTAURAR else Glifo.MAXIMIZAR,
+                { NativoWindows.comando(window, if (maximizada) SC_RESTORE else SC_MAXIMIZE) }
+            )
+            BotonWindows(Glifo.CERRAR, alCerrar, cierre = true)
+        }
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) { contenido() }
+    }
+}
+
+@Composable
+private fun FrameWindowScope.MarcoMac(titulo: String, contenido: @Composable () -> Unit) {
+    SideEffect {
+        window.rootPane.putClientProperty("apple.awt.fullWindowContent", true)
+        window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
+        window.rootPane.putClientProperty("apple.awt.windowTitleVisible", false)
+    }
+    Column(modifier = Modifier.fillMaxSize().background(BackgroundMain)) {
+        Box(modifier = Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.Center) {
+            MarcaTitulo(titulo, centrada = true)
+        }
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) { contenido() }
+    }
+}
+
+@Composable
+private fun FrameWindowScope.MarcoLinux(
+    titulo: String,
+    alCerrar: () -> Unit,
+    contenido: @Composable () -> Unit
+) {
+    var maximizada by remember { mutableStateOf(false) }
+    var normales by remember { mutableStateOf<Rectangle?>(null) }
+    var pulsacion by remember { mutableStateOf(Pair(0, 0)) }
+    var origen by remember { mutableStateOf(Pair(0, 0)) }
+
+    fun utilizable(): Rectangle {
         val configuracion = window.graphicsConfiguration ?: GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
         val pantalla = configuracion.bounds
-        val margenes = Toolkit.getDefaultToolkit().getScreenInsets(configuracion)
-        window.maximizedBounds = Rectangle(
-            margenes.left,
-            margenes.top,
-            pantalla.width - margenes.left - margenes.right,
-            pantalla.height - margenes.top - margenes.bottom
-        )
+        val m = Toolkit.getDefaultToolkit().getScreenInsets(configuracion)
+        return Rectangle(pantalla.x + m.left, pantalla.y + m.top, pantalla.width - m.left - m.right, pantalla.height - m.top - m.bottom)
     }
 
-    val forma = if (maximizada) RectangleShape else RoundedCornerShape(RadioVentana)
-    val alternarMaximizada = {
-        estado.placement = if (maximizada) WindowPlacement.Floating else WindowPlacement.Maximized
+    fun alternar() {
+        if (maximizada) {
+            window.bounds = normales ?: Rectangle(utilizable().x + 80, utilizable().y + 60, 1100, 720)
+            maximizada = false
+        } else {
+            normales = window.bounds
+            window.bounds = utilizable()
+            maximizada = true
+        }
     }
-    val minimizar = { estado.isMinimized = true }
 
+    fun minimizar() {
+        window.extendedState = window.extendedState or java.awt.Frame.ICONIFIED
+    }
+
+    LaunchedEffect(Unit) {
+        val u = utilizable()
+        normales = Rectangle(u.x + (u.width - 1100) / 2, u.y + (u.height - 720) / 2, 1100, 720)
+        window.bounds = u
+        maximizada = true
+    }
+
+    val forma = if (maximizada) RectangleShape else RoundedCornerShape(12.dp)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -113,51 +183,53 @@ fun FrameWindowScope.MarcoVentana(
             .then(if (maximizada) Modifier else Modifier.border(1.dp, BorderColor.copy(alpha = 0.7f), forma))
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            BarraTitulo(estilo, titulo, maximizada, minimizar, alternarMaximizada, alCerrar)
-            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                contenido()
+            Box(modifier = Modifier.fillMaxWidth().height(40.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { alternar() }) }
+                        .pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    val p = MouseInfo.getPointerInfo().location
+                                    if (maximizada) {
+                                        val proporcion = (p.x - window.x).toFloat() / window.width.coerceAtLeast(1)
+                                        val n = normales ?: Rectangle(p.x - 550, p.y - 12, 1100, 720)
+                                        window.bounds = Rectangle((p.x - n.width * proporcion).toInt(), p.y - 20, n.width, n.height)
+                                        maximizada = false
+                                    }
+                                    pulsacion = Pair(p.x, p.y)
+                                    origen = Pair(window.x, window.y)
+                                },
+                                onDrag = { cambio, _ ->
+                                    cambio.consume()
+                                    val p = MouseInfo.getPointerInfo().location
+                                    window.setLocation(origen.first + p.x - pulsacion.first, origen.second + p.y - pulsacion.second)
+                                }
+                            )
+                        }
+                )
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(end = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) { MarcaTitulo(titulo) }
+                    BotonLinux(Glifo.MINIMIZAR, { minimizar() })
+                    Spacer(modifier = Modifier.width(8.dp))
+                    BotonLinux(if (maximizada) Glifo.RESTAURAR else Glifo.MAXIMIZAR, { alternar() })
+                    Spacer(modifier = Modifier.width(8.dp))
+                    BotonLinux(Glifo.CERRAR, alCerrar, cierre = true)
+                }
             }
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) { contenido() }
         }
         if (!maximizada) BordesRedimension()
     }
 }
 
 @Composable
-private fun FrameWindowScope.BarraTitulo(
-    estilo: EstiloVentana,
-    titulo: String,
-    maximizada: Boolean,
-    minimizar: () -> Unit,
-    alternarMaximizada: () -> Unit,
-    cerrar: () -> Unit
-) {
-    val alto = when (estilo) {
-        EstiloVentana.WINDOWS -> 36.dp
-        EstiloVentana.LINUX -> 40.dp
-        EstiloVentana.MAC -> 38.dp
-    }
-    Box(modifier = Modifier.fillMaxWidth().height(alto)) {
-        WindowDraggableArea(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { alternarMaximizada() }) }
-        ) {
-            Box(modifier = Modifier.fillMaxSize())
-        }
-        when (estilo) {
-            EstiloVentana.WINDOWS -> BarraWindows(titulo, maximizada, minimizar, alternarMaximizada, cerrar)
-            EstiloVentana.LINUX -> BarraLinux(titulo, maximizada, minimizar, alternarMaximizada, cerrar)
-            EstiloVentana.MAC -> BarraMac(titulo, minimizar, alternarMaximizada, cerrar)
-        }
-    }
-}
-
-@Composable
 private fun MarcaTitulo(titulo: String, centrada: Boolean = false) {
-    Row(
-        modifier = Modifier.padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(modifier = Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(
             painter = painterResource("logotipo_clean.png"),
             contentDescription = null,
@@ -174,22 +246,6 @@ private fun MarcaTitulo(titulo: String, centrada: Boolean = false) {
 }
 
 @Composable
-private fun BarraWindows(
-    titulo: String,
-    maximizada: Boolean,
-    minimizar: () -> Unit,
-    alternarMaximizada: () -> Unit,
-    cerrar: () -> Unit
-) {
-    Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        Box(modifier = Modifier.weight(1f)) { MarcaTitulo(titulo) }
-        BotonWindows(Glifo.MINIMIZAR, minimizar)
-        BotonWindows(if (maximizada) Glifo.RESTAURAR else Glifo.MAXIMIZAR, alternarMaximizada)
-        BotonWindows(Glifo.CERRAR, cerrar, cierre = true)
-    }
-}
-
-@Composable
 private fun BotonWindows(glifo: Glifo, alClic: () -> Unit, cierre: Boolean = false) {
     val interaccion = remember { MutableInteractionSource() }
     val encima by interaccion.collectIsHoveredAsState()
@@ -200,32 +256,14 @@ private fun BotonWindows(glifo: Glifo, alClic: () -> Unit, cierre: Boolean = fal
     }
     Box(
         modifier = Modifier
-            .width(46.dp)
+            .width(AnchoBotonWindows)
             .fillMaxHeight()
             .background(fondo)
             .hoverable(interaccion)
-            .pointerInput(Unit) { detectTap(alClic) },
+            .pointerInput(Unit) { detectTapGestures(onTap = { alClic() }) },
         contentAlignment = Alignment.Center
     ) {
         DibujoGlifo(glifo, Color.White.copy(alpha = if (encima && cierre) 1f else 0.88f), 10.dp, 1.2f)
-    }
-}
-
-@Composable
-private fun BarraLinux(
-    titulo: String,
-    maximizada: Boolean,
-    minimizar: () -> Unit,
-    alternarMaximizada: () -> Unit,
-    cerrar: () -> Unit
-) {
-    Row(modifier = Modifier.fillMaxSize().padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(modifier = Modifier.weight(1f)) { MarcaTitulo(titulo) }
-        BotonLinux(Glifo.MINIMIZAR, minimizar)
-        Spacer(modifier = Modifier.width(8.dp))
-        BotonLinux(if (maximizada) Glifo.RESTAURAR else Glifo.MAXIMIZAR, alternarMaximizada)
-        Spacer(modifier = Modifier.width(8.dp))
-        BotonLinux(Glifo.CERRAR, cerrar, cierre = true)
     }
 }
 
@@ -244,50 +282,10 @@ private fun BotonLinux(glifo: Glifo, alClic: () -> Unit, cierre: Boolean = false
             .clip(CircleShape)
             .background(fondo)
             .hoverable(interaccion)
-            .pointerInput(Unit) { detectTap(alClic) },
+            .pointerInput(Unit) { detectTapGestures(onTap = { alClic() }) },
         contentAlignment = Alignment.Center
     ) {
         DibujoGlifo(glifo, Color.White.copy(alpha = 0.92f), 9.dp, 1.2f)
-    }
-}
-
-@Composable
-private fun BarraMac(
-    titulo: String,
-    minimizar: () -> Unit,
-    alternarMaximizada: () -> Unit,
-    cerrar: () -> Unit
-) {
-    val interaccion = remember { MutableInteractionSource() }
-    val encima by interaccion.collectIsHoveredAsState()
-    Box(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp).fillMaxHeight().hoverable(interaccion),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BotonMac(Color(0xFFFF5F57), Glifo.CERRAR, encima, cerrar)
-            Spacer(modifier = Modifier.width(8.dp))
-            BotonMac(Color(0xFFFEBC2E), Glifo.MINIMIZAR, encima, minimizar)
-            Spacer(modifier = Modifier.width(8.dp))
-            BotonMac(Color(0xFF28C840), Glifo.MAXIMIZAR, encima, alternarMaximizada)
-        }
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            MarcaTitulo(titulo, centrada = true)
-        }
-    }
-}
-
-@Composable
-private fun BotonMac(color: Color, glifo: Glifo, mostrarGlifo: Boolean, alClic: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(12.dp)
-            .clip(CircleShape)
-            .background(color)
-            .pointerInput(Unit) { detectTap(alClic) },
-        contentAlignment = Alignment.Center
-    ) {
-        if (mostrarGlifo) DibujoGlifo(glifo, Color.Black.copy(alpha = 0.55f), 6.dp, 1.1f)
     }
 }
 
@@ -316,10 +314,6 @@ private fun DibujoGlifo(glifo: Glifo, color: Color, tam: Dp, grosor: Float) {
     }
 }
 
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectTap(alClic: () -> Unit) {
-    detectTapGestures(onTap = { alClic() })
-}
-
 private enum class Borde(val cursor: Int, val izquierda: Boolean, val derecha: Boolean, val arriba: Boolean, val abajo: Boolean) {
     N(Cursor.N_RESIZE_CURSOR, false, false, true, false),
     S(Cursor.S_RESIZE_CURSOR, false, false, false, true),
@@ -333,22 +327,23 @@ private enum class Borde(val cursor: Int, val izquierda: Boolean, val derecha: B
 
 @Composable
 private fun FrameWindowScope.BordesRedimension() {
+    val g = 6.dp
     Box(modifier = Modifier.fillMaxSize()) {
-        ManejadorBorde(Borde.N, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(GrosorBorde))
-        ManejadorBorde(Borde.S, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(GrosorBorde))
-        ManejadorBorde(Borde.O, Modifier.align(Alignment.CenterStart).fillMaxHeight().width(GrosorBorde))
-        ManejadorBorde(Borde.E, Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(GrosorBorde))
-        ManejadorBorde(Borde.NO, Modifier.align(Alignment.TopStart).size(GrosorBorde * 2))
-        ManejadorBorde(Borde.NE, Modifier.align(Alignment.TopEnd).size(GrosorBorde * 2))
-        ManejadorBorde(Borde.SO, Modifier.align(Alignment.BottomStart).size(GrosorBorde * 2))
-        ManejadorBorde(Borde.SE, Modifier.align(Alignment.BottomEnd).size(GrosorBorde * 2))
+        ManejadorBorde(Borde.N, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(g))
+        ManejadorBorde(Borde.S, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(g))
+        ManejadorBorde(Borde.O, Modifier.align(Alignment.CenterStart).fillMaxHeight().width(g))
+        ManejadorBorde(Borde.E, Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(g))
+        ManejadorBorde(Borde.NO, Modifier.align(Alignment.TopStart).size(g * 2))
+        ManejadorBorde(Borde.NE, Modifier.align(Alignment.TopEnd).size(g * 2))
+        ManejadorBorde(Borde.SO, Modifier.align(Alignment.BottomStart).size(g * 2))
+        ManejadorBorde(Borde.SE, Modifier.align(Alignment.BottomEnd).size(g * 2))
     }
 }
 
 @Composable
 private fun FrameWindowScope.ManejadorBorde(borde: Borde, modifier: Modifier) {
-    var puntoInicial = remember { intArrayOf(0, 0) }
-    var limitesIniciales = remember { Rectangle() }
+    var puntoInicial by remember { mutableStateOf(Pair(0, 0)) }
+    var limitesIniciales by remember { mutableStateOf(Rectangle()) }
     Box(
         modifier = modifier
             .pointerHoverIcon(PointerIcon(Cursor.getPredefinedCursor(borde.cursor)))
@@ -356,14 +351,14 @@ private fun FrameWindowScope.ManejadorBorde(borde: Borde, modifier: Modifier) {
                 detectDragGestures(
                     onDragStart = {
                         val p = MouseInfo.getPointerInfo().location
-                        puntoInicial = intArrayOf(p.x, p.y)
+                        puntoInicial = Pair(p.x, p.y)
                         limitesIniciales = window.bounds
                     },
                     onDrag = { cambio, _ ->
                         cambio.consume()
                         val p = MouseInfo.getPointerInfo().location
-                        val dx = p.x - puntoInicial[0]
-                        val dy = p.y - puntoInicial[1]
+                        val dx = p.x - puntoInicial.first
+                        val dy = p.y - puntoInicial.second
                         val b = Rectangle(limitesIniciales)
                         if (borde.derecha) b.width = (limitesIniciales.width + dx).coerceAtLeast(ANCHO_MINIMO)
                         if (borde.abajo) b.height = (limitesIniciales.height + dy).coerceAtLeast(ALTO_MINIMO)
