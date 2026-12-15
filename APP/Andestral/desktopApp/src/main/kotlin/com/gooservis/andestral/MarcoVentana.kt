@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -109,14 +110,24 @@ private fun FrameWindowScope.MarcoWindows(
         window.contentPane.background = fondo
     }
     SideEffect { NativoWindows.geometria(AltoBarra.value * densidad, AnchoBotonWindows.value * 3 * densidad) }
-    val maximizada = estado.placement == WindowPlacement.Maximized
+    var maximizada by remember { mutableStateOf(false) }
+    DisposableEffect(window) {
+        val oyente = object : java.awt.event.ComponentAdapter() {
+            override fun componentResized(e: java.awt.event.ComponentEvent) {
+                maximizada = NativoWindows.estaMaximizada(window)
+            }
+        }
+        window.addComponentListener(oyente)
+        maximizada = NativoWindows.estaMaximizada(window)
+        onDispose { window.removeComponentListener(oyente) }
+    }
     Column(modifier = Modifier.fillMaxSize().background(BackgroundMain)) {
         Row(modifier = Modifier.fillMaxWidth().height(AltoBarra), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.weight(1f)) { MarcaTitulo(titulo) }
             BotonWindows(Glifo.MINIMIZAR, { NativoWindows.comando(window, SC_MINIMIZE) })
             BotonWindows(
                 if (maximizada) Glifo.RESTAURAR else Glifo.MAXIMIZAR,
-                { NativoWindows.comando(window, if (maximizada) SC_RESTORE else SC_MAXIMIZE) }
+                { NativoWindows.comando(window, if (NativoWindows.estaMaximizada(window)) SC_RESTORE else SC_MAXIMIZE) }
             )
             BotonWindows(Glifo.CERRAR, alCerrar, cierre = true)
         }

@@ -21,11 +21,15 @@ private interface User32Lib : StdCallLibrary {
     fun GetSystemMetricsForDpi(indice: Int, dpi: Int): Int
     fun MonitorFromWindow(hWnd: Pointer, flags: Int): Pointer?
     fun GetMonitorInfoW(monitor: Pointer, info: Pointer): Boolean
+    fun SetClassLongPtrW(hWnd: Pointer, indice: Int, valor: Pointer): Pointer
+    fun FillRect(hdc: Pointer, rect: Pointer, pincel: Pointer): Int
+    fun GetClientRect(hWnd: Pointer, rect: Pointer): Boolean
     fun SetWindowRgn(hWnd: Pointer, region: Pointer?, redibujar: Boolean): Int
     fun EnumChildWindows(padre: Pointer, proc: StdCallLibrary.StdCallCallback, lParam: Long): Boolean
 }
 
 private interface Gdi32Lib : StdCallLibrary {
+    fun CreateSolidBrush(color: Int): Pointer
     fun CreateRoundRectRgn(izquierda: Int, arriba: Int, derecha: Int, abajo: Int, anchoElipse: Int, altoElipse: Int): Pointer
 }
 
@@ -46,6 +50,9 @@ private class ProcVentana(
 
     fun callback(hWnd: Pointer, msg: Int, wParam: Long, lParam: Long): Long {
         try {
+            if (msg == WM_ERASEBKGND) {
+                if (NativoWindows.pintarFondo(hWnd, Pointer(wParam))) return 1L
+            }
             if ((msg == WM_SIZE || msg == WM_WINDOWPOSCHANGED) && esRaiz) {
                 val resultado = NativoWindows.llamarPrevio(previo, hWnd, msg, wParam, lParam)
                 NativoWindows.redondear(hWnd)
@@ -71,6 +78,7 @@ private class ProcVentana(
     }
 }
 
+private const val WM_ERASEBKGND = 0x0014
 private const val WM_SIZE = 0x0005
 private const val WM_WINDOWPOSCHANGED = 0x0047
 private const val WM_GETMINMAXINFO = 0x0024
@@ -142,6 +150,17 @@ object NativoWindows {
         destino.setInt(20, info.getInt(24) - info.getInt(8))
     }
 
+    private val pincelFondo: Pointer? by lazy { gdi?.CreateSolidBrush(0x00191717) }
+
+    internal fun pintarFondo(hWnd: Pointer, hdc: Pointer): Boolean {
+        val u = user32 ?: return false
+        val pincel = pincelFondo ?: return false
+        val rect = Memory(16)
+        if (!u.GetClientRect(hWnd, rect)) return false
+        u.FillRect(hdc, rect, pincel)
+        return true
+    }
+
     internal fun redondear(hWnd: Pointer) {
         val u = user32 ?: return
         val g = gdi ?: return
@@ -183,6 +202,12 @@ object NativoWindows {
         return HTCLIENT
     }
 
+    fun estaMaximizada(ventana: ComposeWindow): Boolean {
+        val u = user32 ?: return false
+        val h = ventana.windowHandle
+        return h != 0L && u.IsZoomed(Pointer(h))
+    }
+
     fun comando(ventana: ComposeWindow, comando: Int) {
         val u = user32 ?: return
         u.PostMessageW(Pointer(ventana.windowHandle), WM_SYSCOMMAND, comando.toLong(), 0L)
@@ -221,6 +246,7 @@ object NativoWindows {
 
     private fun enlazar(u: User32Lib, hWnd: Pointer, raiz: Pointer, esRaiz: Boolean) {
         val proc = ProcVentana(raiz, esRaiz)
+        pincelFondo?.let { u.SetClassLongPtrW(hWnd, -10, it) }
         proc.previo = u.GetWindowLongPtrW(hWnd, GWLP_WNDPROC)
         procesos.add(proc)
         u.SetWindowLongPtrW(hWnd, GWLP_WNDPROC, proc)
