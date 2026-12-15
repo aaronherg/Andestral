@@ -46,7 +46,7 @@ private class ProcVentana(
 
     fun callback(hWnd: Pointer, msg: Int, wParam: Long, lParam: Long): Long {
         try {
-            if (msg == WM_SIZE && esRaiz) {
+            if ((msg == WM_SIZE || msg == WM_WINDOWPOSCHANGED) && esRaiz) {
                 val resultado = NativoWindows.llamarPrevio(previo, hWnd, msg, wParam, lParam)
                 NativoWindows.redondear(hWnd)
                 return resultado
@@ -72,6 +72,7 @@ private class ProcVentana(
 }
 
 private const val WM_SIZE = 0x0005
+private const val WM_WINDOWPOSCHANGED = 0x0047
 private const val WM_GETMINMAXINFO = 0x0024
 private const val WM_NCCALCSIZE = 0x0083
 private const val WM_NCHITTEST = 0x0084
