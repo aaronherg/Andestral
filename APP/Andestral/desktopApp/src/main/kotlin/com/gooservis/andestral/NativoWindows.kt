@@ -153,11 +153,28 @@ object NativoWindows {
         destino.setInt(20, info.getInt(24) - info.getInt(8))
     }
 
-    private val pincelFondo: Pointer? by lazy { gdi?.CreateSolidBrush(0x00191717) }
+    @Volatile private var pincelActual: Pointer? = null
+    private val ventanasEnlazadas = mutableListOf<Pointer>()
+
+    private fun pincel(): Pointer? {
+        if (pincelActual == null) pincelActual = gdi?.CreateSolidBrush(0x00191717)
+        return pincelActual
+    }
+
+    fun fijarFondo(argb: Int) {
+        val u = user32 ?: return
+        val g = gdi ?: return
+        val r = (argb shr 16) and 0xFF
+        val verde = (argb shr 8) and 0xFF
+        val b = argb and 0xFF
+        val nuevo = g.CreateSolidBrush((b shl 16) or (verde shl 8) or r)
+        pincelActual = nuevo
+        synchronized(ventanasEnlazadas) { ventanasEnlazadas.forEach { u.SetClassLongPtrW(it, -10, nuevo) } }
+    }
 
     internal fun pintarFondo(hWnd: Pointer, hdc: Pointer): Boolean {
         val u = user32 ?: return false
-        val pincel = pincelFondo ?: return false
+        val pincel = pincel() ?: return false
         val rect = Memory(16)
         if (!u.GetClientRect(hWnd, rect)) return false
         u.FillRect(hdc, rect, pincel)
@@ -254,7 +271,8 @@ object NativoWindows {
 
     private fun enlazar(u: User32Lib, hWnd: Pointer, raiz: Pointer, esRaiz: Boolean) {
         val proc = ProcVentana(raiz, esRaiz)
-        pincelFondo?.let { u.SetClassLongPtrW(hWnd, -10, it) }
+        pincel()?.let { u.SetClassLongPtrW(hWnd, -10, it) }
+        synchronized(ventanasEnlazadas) { ventanasEnlazadas.add(hWnd) }
         proc.previo = u.GetWindowLongPtrW(hWnd, GWLP_WNDPROC)
         procesos.add(proc)
         u.SetWindowLongPtrW(hWnd, GWLP_WNDPROC, proc)

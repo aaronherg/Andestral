@@ -26,7 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +41,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
+import com.gooservis.andestral.presentation.component.LocalInsetVentana
 import androidx.compose.foundation.window.WindowDraggableArea
 import com.gooservis.andestral.ui.theme.BackgroundMain
 import com.gooservis.andestral.ui.theme.BorderColor
@@ -63,6 +67,10 @@ import java.awt.GraphicsEnvironment
 import java.awt.MouseInfo
 import java.awt.Rectangle
 import java.awt.Toolkit
+
+class ColoresVentana(val fondo: Color, val tinta: Color, val suave: Color)
+
+val LocalColoresVentana = compositionLocalOf { ColoresVentana(BackgroundMain, PrimaryText, SecondaryText) }
 
 enum class EstiloVentana { WINDOWS, LINUX, MAC }
 
@@ -90,14 +98,17 @@ fun FrameWindowScope.MarcoVentana(
     titulo: String,
     estado: WindowState,
     alCerrar: () -> Unit,
+    colores: ColoresVentana = ColoresVentana(BackgroundMain, PrimaryText, SecondaryText),
     maximizarAlIniciar: Boolean = true,
     contenido: @Composable () -> Unit
 ) {
     LaunchedEffect(Unit) { window.minimumSize = Dimension(ANCHO_MINIMO, ALTO_MINIMO) }
+    CompositionLocalProvider(LocalColoresVentana provides colores) {
     when (remember { estiloVentana() }) {
         EstiloVentana.WINDOWS -> MarcoWindows(titulo, estado, alCerrar, maximizarAlIniciar, contenido)
         EstiloVentana.MAC -> if (macNativo()) MarcoMac(titulo, contenido) else MarcoLinux(titulo, alCerrar, maximizarAlIniciar, contenido, simulaMac = true)
         EstiloVentana.LINUX -> MarcoLinux(titulo, alCerrar, maximizarAlIniciar, contenido, simulaMac = false)
+    }
     }
 }
 
@@ -111,10 +122,12 @@ private fun FrameWindowScope.MarcoWindows(
 ) {
     val densidad = LocalDensity.current.density
     LaunchedEffect(Unit) { NativoWindows.instalar(window, maximizarAlIniciar) }
+    val colorFondo = LocalColoresVentana.current.fondo
     SideEffect {
-        val fondo = java.awt.Color(0x17, 0x17, 0x19)
+        val fondo = java.awt.Color(colorFondo.toArgb())
         window.background = fondo
         window.contentPane.background = fondo
+        NativoWindows.fijarFondo(colorFondo.toArgb())
     }
     SideEffect { NativoWindows.geometria(AltoBarra.value * densidad, AnchoBotonWindows.value * 3 * densidad) }
     var maximizada by remember { mutableStateOf(false) }
@@ -128,7 +141,8 @@ private fun FrameWindowScope.MarcoWindows(
         maximizada = NativoWindows.estaMaximizada(window)
         onDispose { window.removeComponentListener(oyente) }
     }
-    Column(modifier = Modifier.fillMaxSize().background(BackgroundMain)) {
+    Box(modifier = Modifier.fillMaxSize().background(LocalColoresVentana.current.fondo)) {
+        CompositionLocalProvider(LocalInsetVentana provides AltoBarra) { contenido() }
         Row(modifier = Modifier.fillMaxWidth().height(AltoBarra), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.weight(1f)) { MarcaTitulo(titulo) }
             BotonWindows(Glifo.MINIMIZAR, { NativoWindows.comando(window, SC_MINIMIZE) })
@@ -138,13 +152,14 @@ private fun FrameWindowScope.MarcoWindows(
             )
             BotonWindows(Glifo.CERRAR, alCerrar, cierre = true)
         }
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) { contenido() }
     }
 }
 
 @Composable
 private fun FrameWindowScope.MarcoMac(titulo: String, contenido: @Composable () -> Unit) {
+    val colorFondoMac = LocalColoresVentana.current.fondo
     SideEffect {
+        window.background = java.awt.Color(colorFondoMac.toArgb())
         window.rootPane.putClientProperty("apple.awt.fullWindowContent", true)
         window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
         window.rootPane.putClientProperty("apple.awt.windowTitleVisible", false)
@@ -160,13 +175,13 @@ private fun FrameWindowScope.MarcoMac(titulo: String, contenido: @Composable () 
         window.addComponentListener(oyente)
         onDispose { window.removeComponentListener(oyente) }
     }
-    Column(modifier = Modifier.fillMaxSize().background(BackgroundMain)) {
+    Box(modifier = Modifier.fillMaxSize().background(LocalColoresVentana.current.fondo)) {
+        CompositionLocalProvider(LocalInsetVentana provides (if (pantallaCompleta) 0.dp else 28.dp)) { contenido() }
         if (!pantallaCompleta) {
             Box(modifier = Modifier.fillMaxWidth().height(28.dp), contentAlignment = Alignment.Center) {
                 MarcaTitulo(titulo, centrada = true)
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) { contenido() }
     }
 }
 
@@ -221,11 +236,11 @@ private fun FrameWindowScope.MarcoLinux(
         modifier = Modifier
             .fillMaxSize()
             .clip(forma)
-            .background(BackgroundMain)
-            .then(if (maximizada) Modifier else Modifier.border(1.dp, BorderColor.copy(alpha = 0.7f), forma))
+            .background(LocalColoresVentana.current.fondo)
+            .then(if (maximizada) Modifier else Modifier.border(1.dp, LocalColoresVentana.current.tinta.copy(alpha = 0.18f), forma))
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = Modifier.fillMaxWidth().height(40.dp)) {
+        CompositionLocalProvider(LocalInsetVentana provides 40.dp) { contenido() }
+        Box(modifier = Modifier.fillMaxWidth().height(40.dp)) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -270,8 +285,6 @@ private fun FrameWindowScope.MarcoLinux(
                     }
                 }
             }
-            Box(modifier = Modifier.fillMaxWidth().weight(1f)) { contenido() }
-        }
         if (!maximizada) BordesRedimension()
     }
 }
@@ -287,7 +300,7 @@ private fun MarcaTitulo(titulo: String, centrada: Boolean = false) {
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = titulo,
-            color = if (centrada) SecondaryText else PrimaryText,
+            color = if (centrada) LocalColoresVentana.current.suave else LocalColoresVentana.current.tinta,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )
@@ -300,7 +313,7 @@ private fun BotonWindows(glifo: Glifo, alClic: () -> Unit, cierre: Boolean = fal
     val encima by interaccion.collectIsHoveredAsState()
     val fondo = when {
         encima && cierre -> Color(0xFFE81123)
-        encima -> Color.White.copy(alpha = 0.10f)
+        encima -> LocalColoresVentana.current.tinta.copy(alpha = 0.10f)
         else -> Color.Transparent
     }
     Box(
@@ -312,7 +325,7 @@ private fun BotonWindows(glifo: Glifo, alClic: () -> Unit, cierre: Boolean = fal
             .pointerInput(Unit) { detectTapGestures(onTap = { alClic() }) },
         contentAlignment = Alignment.Center
     ) {
-        DibujoGlifo(glifo, Color.White.copy(alpha = if (encima && cierre) 1f else 0.88f), 10.dp, 1.2f)
+        DibujoGlifo(glifo, if (encima && cierre) Color.White else LocalColoresVentana.current.tinta.copy(alpha = 0.88f), 10.dp, 1.2f)
     }
 }
 
@@ -352,8 +365,8 @@ private fun BotonLinux(glifo: Glifo, alClic: () -> Unit, cierre: Boolean = false
     val encima by interaccion.collectIsHoveredAsState()
     val fondo = when {
         encima && cierre -> Color(0xFFE5484D)
-        encima -> Color.White.copy(alpha = 0.18f)
-        else -> Color.White.copy(alpha = 0.08f)
+        encima -> LocalColoresVentana.current.tinta.copy(alpha = 0.18f)
+        else -> LocalColoresVentana.current.tinta.copy(alpha = 0.08f)
     }
     Box(
         modifier = Modifier
@@ -364,7 +377,7 @@ private fun BotonLinux(glifo: Glifo, alClic: () -> Unit, cierre: Boolean = false
             .pointerInput(Unit) { detectTapGestures(onTap = { alClic() }) },
         contentAlignment = Alignment.Center
     ) {
-        DibujoGlifo(glifo, Color.White.copy(alpha = 0.92f), 9.dp, 1.2f)
+        DibujoGlifo(glifo, if (false) Color.White else LocalColoresVentana.current.tinta.copy(alpha = 0.92f), 9.dp, 1.2f)
     }
 }
 
