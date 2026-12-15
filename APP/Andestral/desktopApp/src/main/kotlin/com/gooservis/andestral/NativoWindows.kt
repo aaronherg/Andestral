@@ -19,6 +19,8 @@ private interface User32Lib : StdCallLibrary {
     fun PostMessageW(hWnd: Pointer, msg: Int, wParam: Long, lParam: Long): Boolean
     fun GetDpiForWindow(hWnd: Pointer): Int
     fun GetSystemMetricsForDpi(indice: Int, dpi: Int): Int
+    fun MonitorFromWindow(hWnd: Pointer, flags: Int): Pointer?
+    fun GetMonitorInfoW(monitor: Pointer, info: Pointer): Boolean
     fun EnumChildWindows(padre: Pointer, proc: StdCallLibrary.StdCallCallback, lParam: Long): Boolean
 }
 
@@ -44,12 +46,7 @@ private class ProcVentana(
                 }
             } else if (esRaiz && msg == WM_NCCALCSIZE) {
                 if (wParam != 0L && NativoWindows.maximizada(hWnd)) {
-                    val marco = NativoWindows.marco(hWnd)
-                    val r = Pointer(lParam)
-                    r.setInt(0, r.getInt(0) + marco)
-                    r.setInt(4, r.getInt(4) + marco)
-                    r.setInt(8, r.getInt(8) - marco)
-                    r.setInt(12, r.getInt(12) - marco)
+                    NativoWindows.areaTrabajo(hWnd, Pointer(lParam))
                 }
                 return 0L
             }
@@ -108,10 +105,16 @@ object NativoWindows {
 
     internal fun maximizada(hWnd: Pointer): Boolean = user32?.IsZoomed(hWnd) ?: false
 
-    internal fun marco(hWnd: Pointer): Int {
-        val u = user32 ?: return 0
-        val dpi = u.GetDpiForWindow(hWnd).coerceAtLeast(96)
-        return u.GetSystemMetricsForDpi(32, dpi) + u.GetSystemMetricsForDpi(92, dpi)
+    internal fun areaTrabajo(hWnd: Pointer, destino: Pointer) {
+        val u = user32 ?: return
+        val monitor = u.MonitorFromWindow(hWnd, 2) ?: return
+        val info = Memory(40)
+        info.setInt(0, 40)
+        if (!u.GetMonitorInfoW(monitor, info)) return
+        destino.setInt(0, info.getInt(20))
+        destino.setInt(4, info.getInt(24))
+        destino.setInt(8, info.getInt(28))
+        destino.setInt(12, info.getInt(32))
     }
 
     internal fun zona(hWnd: Pointer, sx: Int, sy: Int): Int {
@@ -163,8 +166,6 @@ object NativoWindows {
             dwm?.let { d ->
                 val esquinas = Memory(4).apply { setInt(0, 2) }
                 d.DwmSetWindowAttribute(hRaiz, 33, esquinas, 4)
-                val margenes = Memory(16).apply { setInt(0, 0); setInt(4, 0); setInt(8, 1); setInt(12, 0) }
-                d.DwmExtendFrameIntoClientArea(hRaiz, margenes)
             }
             u.SetWindowPos(hRaiz, null, 0, 0, 0, 0, SWP_FLAGS)
             delay(150)
