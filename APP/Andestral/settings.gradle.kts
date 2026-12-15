@@ -1,4 +1,4 @@
-rootProject.name = "Andestral"
+rootProject.name = "AndestralApp"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {
