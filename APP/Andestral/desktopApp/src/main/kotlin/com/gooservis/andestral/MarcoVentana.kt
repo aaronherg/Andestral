@@ -75,6 +75,11 @@ fun estiloVentana(): EstiloVentana {
     }
 }
 
+fun macNativo(): Boolean {
+    val so = System.getProperty("os.name", "").lowercase()
+    return so.contains("mac") || so.contains("darwin")
+}
+
 private const val ANCHO_MINIMO = 520
 private const val ALTO_MINIMO = 360
 private val AltoBarra = 36.dp
@@ -90,7 +95,7 @@ fun FrameWindowScope.MarcoVentana(
     LaunchedEffect(Unit) { window.minimumSize = Dimension(ANCHO_MINIMO, ALTO_MINIMO) }
     when (remember { estiloVentana() }) {
         EstiloVentana.WINDOWS -> MarcoWindows(titulo, estado, alCerrar, contenido)
-        EstiloVentana.MAC -> MarcoLinux(titulo, alCerrar, contenido, simulaMac = true)
+        EstiloVentana.MAC -> if (macNativo()) MarcoMac(titulo, contenido) else MarcoLinux(titulo, alCerrar, contenido, simulaMac = true)
         EstiloVentana.LINUX -> MarcoLinux(titulo, alCerrar, contenido, simulaMac = false)
     }
 }
@@ -136,6 +141,34 @@ private fun FrameWindowScope.MarcoWindows(
 }
 
 @Composable
+private fun FrameWindowScope.MarcoMac(titulo: String, contenido: @Composable () -> Unit) {
+    SideEffect {
+        window.rootPane.putClientProperty("apple.awt.fullWindowContent", true)
+        window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
+        window.rootPane.putClientProperty("apple.awt.windowTitleVisible", false)
+    }
+    var pantallaCompleta by remember { mutableStateOf(false) }
+    DisposableEffect(window) {
+        val oyente = object : java.awt.event.ComponentAdapter() {
+            override fun componentResized(e: java.awt.event.ComponentEvent) {
+                val pantalla = (window.graphicsConfiguration ?: GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration).bounds
+                pantallaCompleta = window.width >= pantalla.width && window.height >= pantalla.height
+            }
+        }
+        window.addComponentListener(oyente)
+        onDispose { window.removeComponentListener(oyente) }
+    }
+    Column(modifier = Modifier.fillMaxSize().background(BackgroundMain)) {
+        if (!pantallaCompleta) {
+            Box(modifier = Modifier.fillMaxWidth().height(28.dp), contentAlignment = Alignment.Center) {
+                MarcaTitulo(titulo, centrada = true)
+            }
+        }
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) { contenido() }
+    }
+}
+
+@Composable
 private fun FrameWindowScope.MarcoLinux(
     titulo: String,
     alCerrar: () -> Unit,
@@ -143,8 +176,6 @@ private fun FrameWindowScope.MarcoLinux(
     simulaMac: Boolean
 ) {
     var maximizada by remember { mutableStateOf(false) }
-    var pantallaCompleta by remember { mutableStateOf(false) }
-    var previoCompleta by remember { mutableStateOf<Rectangle?>(null) }
     var normales by remember { mutableStateOf<Rectangle?>(null) }
     var pulsacion by remember { mutableStateOf(Pair(0, 0)) }
     var origen by remember { mutableStateOf(Pair(0, 0)) }
@@ -156,26 +187,7 @@ private fun FrameWindowScope.MarcoLinux(
         return Rectangle(pantalla.x + m.left, pantalla.y + m.top, pantalla.width - m.left - m.right, pantalla.height - m.top - m.bottom)
     }
 
-    fun alternarPantallaCompleta() {
-        val dispositivo = (window.graphicsConfiguration ?: GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration).device
-        try {
-            if (pantallaCompleta) {
-                dispositivo.fullScreenWindow = null
-                previoCompleta?.let { window.bounds = it }
-                pantallaCompleta = false
-            } else {
-                previoCompleta = window.bounds
-                dispositivo.fullScreenWindow = window
-                pantallaCompleta = true
-            }
-        } catch (_: Throwable) {
-            dispositivo.fullScreenWindow = null
-            pantallaCompleta = false
-        }
-    }
-
     fun alternar() {
-        if (pantallaCompleta) return
         if (maximizada) {
             window.bounds = normales ?: Rectangle(utilizable().x + 80, utilizable().y + 60, 1100, 720)
             maximizada = false
@@ -197,7 +209,15 @@ private fun FrameWindowScope.MarcoLinux(
         maximizada = true
     }
 
-    val barra: @Composable () -> Unit = {
+    val forma = if (maximizada) RectangleShape else RoundedCornerShape(12.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(forma)
+            .background(BackgroundMain)
+            .then(if (maximizada) Modifier else Modifier.border(1.dp, BorderColor.copy(alpha = 0.7f), forma))
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxWidth().height(40.dp)) {
                 Box(
                     modifier = Modifier
@@ -228,7 +248,7 @@ private fun FrameWindowScope.MarcoLinux(
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         MarcaTitulo(titulo, centrada = true)
                     }
-                    SemaforoMac({ alCerrar() }, { minimizar() }, { alternarPantallaCompleta() })
+                    SemaforoMac({ alCerrar() }, { minimizar() }, { alternar() })
                 } else {
                     Row(
                         modifier = Modifier.fillMaxSize().padding(end = 10.dp),
@@ -243,29 +263,9 @@ private fun FrameWindowScope.MarcoLinux(
                     }
                 }
             }
-    }
-
-    val zonaSuperior = remember { MutableInteractionSource() }
-    val sobreZona by zonaSuperior.collectIsHoveredAsState()
-    val completa = maximizada || pantallaCompleta
-    val forma = if (completa) RectangleShape else RoundedCornerShape(12.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(forma)
-            .background(BackgroundMain)
-            .then(if (completa) Modifier else Modifier.border(1.dp, BorderColor.copy(alpha = 0.7f), forma))
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            if (!pantallaCompleta) barra()
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) { contenido() }
         }
-        if (pantallaCompleta) {
-            Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(40.dp).hoverable(zonaSuperior)) {
-                if (sobreZona) Box(modifier = Modifier.fillMaxSize().background(BackgroundMain)) { barra() }
-            }
-        }
-        if (!completa) BordesRedimension()
+        if (!maximizada) BordesRedimension()
     }
 }
 

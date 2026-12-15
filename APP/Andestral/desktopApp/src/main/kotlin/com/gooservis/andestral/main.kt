@@ -26,8 +26,8 @@ fun main() {
             icon = painterResource("logotipo_clean.png"),
             title = "Andestral",
             state = estado,
-            undecorated = true,
-            transparent = estilo != EstiloVentana.WINDOWS
+            undecorated = !macNativo(),
+            transparent = estilo != EstiloVentana.WINDOWS && !macNativo()
         ) {
             MarcoVentana(
                 titulo = "Andestral",
