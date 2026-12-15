@@ -44,10 +44,11 @@ private class ProcVentana(
                 if (zona != HTCLIENT) {
                     return if (esRaiz) zona.toLong() else HTTRANSPARENT.toLong()
                 }
+            } else if (esRaiz && msg == WM_GETMINMAXINFO) {
+                val resultado = NativoWindows.llamarPrevio(previo, hWnd, msg, wParam, lParam)
+                NativoWindows.limitesMaximizado(hWnd, Pointer(lParam))
+                return resultado
             } else if (esRaiz && msg == WM_NCCALCSIZE) {
-                if (wParam != 0L && NativoWindows.maximizada(hWnd)) {
-                    NativoWindows.areaTrabajo(hWnd, Pointer(lParam))
-                }
                 return 0L
             }
         } catch (_: Throwable) {
@@ -56,6 +57,7 @@ private class ProcVentana(
     }
 }
 
+private const val WM_GETMINMAXINFO = 0x0024
 private const val WM_NCCALCSIZE = 0x0083
 private const val WM_NCHITTEST = 0x0084
 private const val WM_SYSCOMMAND = 0x0112
@@ -105,16 +107,16 @@ object NativoWindows {
 
     internal fun maximizada(hWnd: Pointer): Boolean = user32?.IsZoomed(hWnd) ?: false
 
-    internal fun areaTrabajo(hWnd: Pointer, destino: Pointer) {
+    internal fun limitesMaximizado(hWnd: Pointer, destino: Pointer) {
         val u = user32 ?: return
         val monitor = u.MonitorFromWindow(hWnd, 2) ?: return
         val info = Memory(40)
         info.setInt(0, 40)
         if (!u.GetMonitorInfoW(monitor, info)) return
-        destino.setInt(0, info.getInt(20))
-        destino.setInt(4, info.getInt(24))
-        destino.setInt(8, info.getInt(28))
-        destino.setInt(12, info.getInt(32))
+        destino.setInt(8, info.getInt(28) - info.getInt(20))
+        destino.setInt(12, info.getInt(32) - info.getInt(24))
+        destino.setInt(16, info.getInt(20) - info.getInt(4))
+        destino.setInt(20, info.getInt(24) - info.getInt(8))
     }
 
     internal fun zona(hWnd: Pointer, sx: Int, sy: Int): Int {
