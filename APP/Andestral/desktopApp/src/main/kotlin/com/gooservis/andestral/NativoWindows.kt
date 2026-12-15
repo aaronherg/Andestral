@@ -21,7 +21,16 @@ private interface User32Lib : StdCallLibrary {
     fun GetSystemMetricsForDpi(indice: Int, dpi: Int): Int
     fun MonitorFromWindow(hWnd: Pointer, flags: Int): Pointer?
     fun GetMonitorInfoW(monitor: Pointer, info: Pointer): Boolean
+    fun SetWindowRgn(hWnd: Pointer, region: Pointer?, redibujar: Boolean): Int
     fun EnumChildWindows(padre: Pointer, proc: StdCallLibrary.StdCallCallback, lParam: Long): Boolean
+}
+
+private interface Gdi32Lib : StdCallLibrary {
+    fun CreateRoundRectRgn(izquierda: Int, arriba: Int, derecha: Int, abajo: Int, anchoElipse: Int, altoElipse: Int): Pointer
+}
+
+private interface NtdllLib : StdCallLibrary {
+    fun RtlGetVersion(info: Pointer): Int
 }
 
 private interface DwmLib : StdCallLibrary {
@@ -37,6 +46,11 @@ private class ProcVentana(
 
     fun callback(hWnd: Pointer, msg: Int, wParam: Long, lParam: Long): Long {
         try {
+            if (msg == WM_SIZE && esRaiz) {
+                val resultado = NativoWindows.llamarPrevio(previo, hWnd, msg, wParam, lParam)
+                NativoWindows.redondear(hWnd)
+                return resultado
+            }
             if (msg == WM_NCHITTEST) {
                 val x = (lParam and 0xFFFF).toShort().toInt()
                 val y = ((lParam shr 16) and 0xFFFF).toShort().toInt()
@@ -57,6 +71,7 @@ private class ProcVentana(
     }
 }
 
+private const val WM_SIZE = 0x0005
 private const val WM_GETMINMAXINFO = 0x0024
 private const val WM_NCCALCSIZE = 0x0083
 private const val WM_NCHITTEST = 0x0084
@@ -86,6 +101,13 @@ object NativoWindows {
     private val user32: User32Lib? = runCatching {
         if (Native.POINTER_SIZE == 8) Native.load("user32", User32Lib::class.java) else null
     }.getOrNull()
+    private val gdi: Gdi32Lib? = runCatching { Native.load("gdi32", Gdi32Lib::class.java) }.getOrNull()
+    private val regionManual: Boolean = runCatching {
+        val info = Memory(276)
+        info.setInt(0, 276)
+        Native.load("ntdll", NtdllLib::class.java).RtlGetVersion(info)
+        info.getInt(12) < 22000
+    }.getOrDefault(true)
     private val dwm: DwmLib? = runCatching { Native.load("dwmapi", DwmLib::class.java) }.getOrNull()
 
     private val procesos = mutableListOf<ProcVentana>()
@@ -117,6 +139,22 @@ object NativoWindows {
         destino.setInt(12, info.getInt(32) - info.getInt(24))
         destino.setInt(16, info.getInt(20) - info.getInt(4))
         destino.setInt(20, info.getInt(24) - info.getInt(8))
+    }
+
+    internal fun redondear(hWnd: Pointer) {
+        val u = user32 ?: return
+        val g = gdi ?: return
+        if (!regionManual) return
+        if (u.IsZoomed(hWnd)) {
+            u.SetWindowRgn(hWnd, null, true)
+            return
+        }
+        val buffer = Memory(16)
+        if (!u.GetWindowRect(hWnd, buffer)) return
+        val ancho = buffer.getInt(8) - buffer.getInt(0)
+        val alto = buffer.getInt(12) - buffer.getInt(4)
+        val radio = 12 * u.GetDpiForWindow(hWnd).coerceAtLeast(96) / 96
+        u.SetWindowRgn(hWnd, g.CreateRoundRectRgn(0, 0, ancho + 1, alto + 1, radio * 2, radio * 2), true)
     }
 
     internal fun zona(hWnd: Pointer, sx: Int, sy: Int): Int {
@@ -170,6 +208,7 @@ object NativoWindows {
                 d.DwmSetWindowAttribute(hRaiz, 33, esquinas, 4)
             }
             u.SetWindowPos(hRaiz, null, 0, 0, 0, 0, SWP_FLAGS)
+            redondear(hRaiz)
             delay(150)
             u.PostMessageW(hRaiz, WM_SYSCOMMAND, SC_MAXIMIZE.toLong(), 0L)
         }
