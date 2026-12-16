@@ -1,5 +1,9 @@
 package com.gooservis.andestral.presentation.screens.customer.comunicacion.sala
 
+import com.gooservis.andestral.librery.REUNION_VIVA
+import com.gooservis.andestral.librery.LineaViva
+import com.gooservis.andestral.librery.SesionViva
+import com.gooservis.andestral.librery.EnVivo
 import com.gooservis.andestral.data.repository.customer.voz.VozRepository
 import com.gooservis.andestral.data.repository.customer.voz.TurnoVoz
 import com.gooservis.andestral.librery.Conversador
@@ -66,7 +70,8 @@ class CUSReunionSalaViewModel(
     private val reunionRepository: ReunionRepository,
     private val equipoRepository: EquipoRepository,
     private val proyectoRepository: ProyectoRepository,
-    vozRepository: VozRepository
+    vozRepository: VozRepository,
+    private val enVivo: EnVivo
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CUSReunionSalaUiState())
     val uiState = _uiState.asStateFlow()
@@ -90,7 +95,18 @@ class CUSReunionSalaViewModel(
         if (trabajo != null) salir()
         conversador.olvidar()
         val (dentro, fuera) = equipoRepository.miembros.value.partition { it.id in reunion.participantes }
-        _uiState.update { it.copy(reunion = reunion, participantes = dentro.map(::participante), disponibles = fuera) }
+        val previa = enVivo.leer()?.takeIf { it.tipo == REUNION_VIVA && it.id == id }
+        _uiState.update {
+            it.copy(
+                reunion = reunion,
+                participantes = dentro.map(::participante),
+                disponibles = fuera,
+                intervenciones = previa?.lineas.orEmpty().map { linea -> Intervencion(linea.autor, linea.texto, linea.delAgente) },
+                acuerdos = previa?.acuerdos.orEmpty(),
+                segundos = previa?.segundos ?: 0,
+                tema = previa?.tema ?: 0
+            )
+        }
         trabajo = viewModelScope.launch {
             while (true) {
                 delay(1000)
@@ -106,12 +122,23 @@ class CUSReunionSalaViewModel(
         pasos = 0
         val abre = _uiState.value.participantes.filter { it.miembro.agente && !it.silenciado }
             .let { lista -> lista.firstOrNull { it.rol.contains("Manager", true) } ?: lista.firstOrNull() }
-        if (abre != null) pedir(abre.miembro.id, "Abre la reunión en una o dos frases y dale la palabra por su nombre a quien deba empezar.")
+        if (abre != null) pedir(
+            abre.miembro.id,
+            if (previa == null) "Abre la reunión en una o dos frases y dale la palabra por su nombre a quien deba empezar."
+            else "Se cortó la reunión y ya volvimos. Resume en una frase por dónde iban y sigan desde ahí."
+        )
     }
 
     private fun oir(dicho: Dicho) {
         val s = _uiState.value
         if (dicho.aviso || !s.micro) return
+        if (dicho.voz) {
+            if (conversador.interrumpidoPorVoz()) {
+                interrumpir()
+                pendientes.clear()
+            }
+            return
+        }
         when (conversador.oido(dicho.texto, dicho.final, s.participantes.map { it.miembro.nombre })) {
             Reaccion.Ignorar -> return
             Reaccion.Interrumpe -> {
@@ -119,8 +146,17 @@ class CUSReunionSalaViewModel(
                 pendientes.clear()
                 if (dicho.final) enviar(dicho.texto)
             }
-            Reaccion.Escuchar -> if (dicho.final) enviar(dicho.texto)
+            Reaccion.Escuchar -> if (dicho.final) enviar(dicho.texto) else {
+                pendientes.clear()
+                if (respuesta?.isActive == true) interrumpir()
+            }
         }
+    }
+
+    private fun guardar() {
+        val s = _uiState.value
+        val reunion = s.reunion ?: return
+        enVivo.guardar(SesionViva(REUNION_VIVA, reunion.id, s.intervenciones.takeLast(40).map { LineaViva(it.autor, it.texto, it.delAgente) }, s.acuerdos, s.segundos, s.tema))
     }
 
     private fun interrumpir() {
@@ -171,6 +207,7 @@ class CUSReunionSalaViewModel(
             if (primera) pasos++ else pasos = 0
             if (fallo.isNotEmpty()) Notificacion("No pudo responder", fallo, NotificationType.Advertencia)
             respuesta = null
+            guardar()
             if (fallo.isEmpty()) seguirConversacion(quien.miembro.nombre, if (primera) "" else dicho)
             siguiente()
         }
@@ -268,6 +305,7 @@ class CUSReunionSalaViewModel(
         cadena = 0
         pasos = 0
         _uiState.update { it.copy(intervenciones = it.intervenciones + Intervencion("Tú", texto.trim(), false), todosCallados = false) }
+        guardar()
         when {
             nombrados.isNotEmpty() -> nombrados.forEach { pedir(it.miembro.id, texto.trim()) }
             atodos -> porTurno.forEach { pedir(it.miembro.id, texto.trim() + " (Responde desde tu rol, sin repetir lo que ya dijeron.)") }
@@ -315,6 +353,7 @@ class CUSReunionSalaViewModel(
         trabajo?.cancel()
         trabajo = null
         _uiState.value = CUSReunionSalaUiState()
+        enVivo.borrar()
     }
 
     fun finalizar(alTerminar: () -> Unit) {

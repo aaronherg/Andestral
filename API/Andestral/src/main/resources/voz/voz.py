@@ -9,7 +9,7 @@ import edge_tts
 async def atender(pedido):
     try:
         audio = bytearray()
-        async for parte in edge_tts.Communicate(pedido["texto"], pedido["voz"]).stream():
+        async for parte in edge_tts.Communicate(pedido["texto"], pedido["voz"], rate=pedido.get("velocidad", "+0%")).stream():
             if parte["type"] == "audio":
                 audio.extend(parte["data"])
         respuesta = {"id": pedido["id"], "audio": base64.b64encode(bytes(audio)).decode("ascii")}

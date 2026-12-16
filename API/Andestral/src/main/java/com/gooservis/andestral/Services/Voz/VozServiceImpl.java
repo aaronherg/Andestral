@@ -38,6 +38,7 @@ public class VozServiceImpl implements VozService {
     private final String librerias;
     private final String azureClave;
     private final String azureRegion;
+    private final String velocidad;
     private Process proceso;
     private OutputStream entrada;
 
@@ -45,7 +46,9 @@ public class VozServiceImpl implements VozService {
                           @Value("${app.voz.python}") String python,
                           @Value("${app.voz.librerias}") String librerias,
                           @Value("${app.voz.azure-key}") String azureClave,
-                          @Value("${app.voz.azure-region}") String azureRegion) {
+                          @Value("${app.voz.azure-region}") String azureRegion,
+                          @Value("${app.voz.velocidad}") String velocidad) {
+        this.velocidad = velocidad.strip().matches("[+-]\\d{1,2}%") ? velocidad.strip() : "+0%";
         this.voz = voz;
         this.python = python;
         this.librerias = librerias;
@@ -69,7 +72,7 @@ public class VozServiceImpl implements VozService {
     }
 
     private byte[] azure(String texto, String voz) throws IOException, InterruptedException {
-        String ssml = "<speak version='1.0' xml:lang='en-US'><voice name='" + voz + "'>" + escapar(texto) + "</voice></speak>";
+        String ssml = "<speak version='1.0' xml:lang='en-US'><voice name='" + voz + "'><prosody rate='" + velocidad + "'>" + escapar(texto) + "</prosody></voice></speak>";
         HttpRequest solicitud = HttpRequest.newBuilder(URI.create("https://" + azureRegion + ".tts.speech.microsoft.com/cognitiveservices/v1"))
                 .timeout(Duration.ofSeconds(20))
                 .header("Ocp-Apim-Subscription-Key", azureClave)
@@ -90,7 +93,7 @@ public class VozServiceImpl implements VozService {
         try {
             synchronized (this) {
                 asegurar();
-                entrada.write((JSON.writeValueAsString(Map.of("id", id, "texto", texto, "voz", voz)) + "\n").getBytes(StandardCharsets.UTF_8));
+                entrada.write((JSON.writeValueAsString(Map.of("id", id, "texto", texto, "voz", voz, "velocidad", velocidad)) + "\n").getBytes(StandardCharsets.UTF_8));
                 entrada.flush();
             }
             return futuro.get(20, TimeUnit.SECONDS);

@@ -37,6 +37,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import com.gooservis.andestral.Services.Comunicaciones.EntranteService;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -65,6 +68,9 @@ public class AgenteServiceImpl implements AgenteService {
     private final Eventos eventos;
     private final ReglaDataSet reglas;
     private final NotificacionService notificaciones;
+    private final EntranteService entrantes;
+    private final ScheduledExecutorService reloj = Executors.newSingleThreadScheduledExecutor();
+    private final Map<Long, String> huellas = new ConcurrentHashMap<>();
     private final ExecutorService trabajos = Executors.newCachedThreadPool();
     private final Set<String> ocupados = ConcurrentHashMap.newKeySet();
     private final Map<Long, ContextoAutenticacion> pendientesDeRonda = new ConcurrentHashMap<>();
@@ -73,8 +79,10 @@ public class AgenteServiceImpl implements AgenteService {
     public AgenteServiceImpl(MiembroDataSet miembros, RolDataSet roles, MotorDataSet motores, MotorService motorService,
                              ProyectoDataSet proyectos, TareaDataSet tareas, SeguimientoDataSet seguimiento,
                              AutorizacionDataSet autorizaciones, RegistroDataSet registros, Predeterminados predeterminados,
-                             OrdenesService ordenes, ProveedorIA ia, Eventos eventos, ReglaDataSet reglas, NotificacionService notificaciones) {
+                             OrdenesService ordenes, ProveedorIA ia, Eventos eventos, ReglaDataSet reglas, NotificacionService notificaciones, EntranteService entrantes) {
         this.notificaciones = notificaciones;
+        this.entrantes = entrantes;
+        reloj.scheduleWithFixedDelay(this::revisarPendientes, 60, 180, TimeUnit.SECONDS);
         this.reglas = reglas;
         this.miembros = miembros;
         this.roles = roles;
@@ -93,6 +101,7 @@ public class AgenteServiceImpl implements AgenteService {
 
     @PreDestroy
     public void detener() {
+        reloj.shutdownNow();
         trabajos.shutdownNow();
     }
 
@@ -146,6 +155,28 @@ public class AgenteServiceImpl implements AgenteService {
         });
     }
 
+    private void revisarPendientes() {
+        try {
+            for (Map<String, Object> fila : proyectos.autonomosConPendientes()) {
+                Long proyectoId = ((Number) fila.get("proyectoId")).longValue();
+                ContextoAutenticacion contexto = new ContextoAutenticacion(((Number) fila.get("usuarioId")).longValue(),
+                        String.valueOf(fila.get("usuarioUuid")), ((Number) fila.get("empresaId")).longValue(), "", String.valueOf(fila.get("nombre")));
+                java.util.Deque<Long> recientes = rondas.get(proyectoId);
+                boolean reposado = recientes == null || recientes.isEmpty() || System.currentTimeMillis() - recientes.peekLast() > 1_200_000;
+                if (reposado || !huella(contexto.empresaId(), proyectoId).equals(huellas.get(proyectoId))) coordinar(contexto, proyectoId);
+            }
+        } catch (Exception error) {
+            LOG.warn("No se pudieron revisar los pendientes: {}", error.getMessage());
+        }
+    }
+
+    private String huella(Long empresaId, Long proyectoId) {
+        var mensajes = seguimiento.mensajes(empresaId, proyectoId);
+        return tareas.findAll(empresaId).stream().filter(t -> t.getProyectoId().equals(proyectoId))
+                .map(t -> t.getTareaId() + t.getEstadoTarea()).reduce("", String::concat)
+                + "|" + (mensajes.isEmpty() ? 0 : mensajes.get(mensajes.size() - 1).getMensajeId());
+    }
+
     private void ronda(ContextoAutenticacion contexto, Long proyectoId) {
         Long empresaId = contexto.empresaId();
         Proyecto proyecto = proyectos.findById(empresaId, proyectoId);
@@ -165,6 +196,7 @@ public class AgenteServiceImpl implements AgenteService {
         var mensajes = seguimiento.mensajes(empresaId, proyectoId);
         boolean sinResponder = !mensajes.isEmpty() && mensajes.get(mensajes.size() - 1).getMiembroId() == null;
         if (sinPendientes && !sinResponder) return;
+        if ("Plan".equals(lider.motor().getAcceso()) && !ordenes.conectada(lider.motor().getEstacionId())) return;
         recientes.addLast(ahora);
         try {
             List<Herramienta> herramientas = new ArrayList<>(herramientasProyecto(lider, proyecto));
@@ -181,6 +213,7 @@ public class AgenteServiceImpl implements AgenteService {
             pedido.append("\n\nReparte el trabajo pendiente y pídelo con encargar, uno a la vez; usa el resultado de uno para pedir al siguiente. "
                     + "Haz cumplir las instrucciones permanentes de cada uno cuando haya trabajo que las active. Las decisiones normales tómenlas entre ustedes; "
                     + "pregunta al líder solo si hay que gastar dinero, borrar algo o cambiar el alcance. Cuando algo esté comprobado, muévelo a Hecha. "
+                    + "Si terminaron algo importante o necesitas una decisión suya que frena el trabajo, usa llamar_lider una sola vez. "
                     + "Al final escribe un resumen corto para el líder. Si no había nada que hacer, responde exactamente NADA.");
             List<Long> creadas = new ArrayList<>();
             int[] encargos = {0};
@@ -190,6 +223,7 @@ public class AgenteServiceImpl implements AgenteService {
                     : ejecutarEnProyecto(contexto, lider, proyecto, uso, creadas), parte -> {
             });
             if (!resumen.isBlank() && !resumen.strip().startsWith("NADA")) publicar(contexto, proyectoId, lider, resumen, creadas);
+            huellas.put(proyectoId, huella(empresaId, proyectoId));
         } catch (Exception error) {
             LOG.warn("La coordinación del proyecto {} falló: {}", proyectoId, error.getMessage());
             publicar(contexto, proyectoId, lider, "No pude coordinar al equipo: " + error.getMessage(), List.of());
@@ -264,10 +298,14 @@ public class AgenteServiceImpl implements AgenteService {
                 .filter(p -> p.getIntegrantes().contains(miembroId)).reduce((a, b) -> b).orElse(null);
         String sistema = sistema(contexto, agente, proyecto)
                 + "\nEstás en una llamada de voz. Responde hablando: frases cortas y naturales, sin listas, sin símbolos ni formato. "
-                + "Contesta en una a tres frases salvo que te pidan detalle.";
+                + "Contesta en una a tres frases salvo que te pidan detalle. Empieza siempre con una respuesta muy corta, como \"Claro,\" o \"Sí,\", y sigue.";
         List<Cerebro.Turno> turnos = new ArrayList<>(historial);
         while (!turnos.isEmpty() && turnos.get(0).delAgente()) turnos.remove(0);
-        Cerebro cerebro = abrir(agente, sistema, turnos, proyecto == null ? List.of() : herramientasProyecto(agente, proyecto), "low");
+        String porque = entrantes.motivo(contexto.empresaId(), miembroId);
+        if (porque != null) sistema += "\nEsta llamada la hiciste tú y el líder acaba de contestar. Motivo: " + porque + ". Empieza explicándolo.";
+        List<Herramienta> disponibles = proyecto == null ? List.of()
+                : herramientasProyecto(agente, proyecto).stream().filter(x -> !x.nombre().equals("llamar_lider")).toList();
+        Cerebro cerebro = abrir(agente, sistema, turnos, disponibles, "low");
         List<Long> creadas = new ArrayList<>();
         ciclo(contexto.empresaId(), agente, cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), fragmento);
     }
@@ -478,6 +516,8 @@ public class AgenteServiceImpl implements AgenteService {
                         "responsable", "Nombre del integrante responsable", "prioridad", "Alta, Media o Baja"),
                 Herramienta.de("mover_tarea", "Cambia el estado de una tarea.", "tarea_id", "Número de la tarea", "estado", "PorHacer, EnCurso, EnRevision o Hecha"),
                 Herramienta.de("anotar", "Deja una nota en una tarea.", "tarea_id", "Número de la tarea", "texto", "La nota")));
+        lista.add(Herramienta.de("llamar_lider", "Llama por voz al líder humano. Úsalo solo para una decisión que frena el trabajo o para avisar algo importante.",
+                "motivo", "Por qué lo llamas, en una frase"));
         if (proyecto.getEstacionId() == null) return lista;
         lista.add(Herramienta.de("listar_archivos", "Lista la carpeta del proyecto en el equipo.", "ruta", "Carpeta relativa; usa . para la raíz"));
         lista.add(Herramienta.de("leer_archivo", "Lee un archivo del proyecto.", "ruta", "Ruta relativa"));
@@ -549,6 +589,9 @@ public class AgenteServiceImpl implements AgenteService {
                 }
                 case "listar_archivos", "leer_archivo", "crear_carpeta", "crear_archivo", "buscar", "escribir_archivo", "editar_archivo", "ejecutar", "hacer" -> {
                     return ok(uso, directo(contexto, agente, proyecto, uso));
+                }
+                case "llamar_lider" -> {
+                    return ok(uso, entrantes.llamar(contexto, miembroId, dato(uso, "motivo")));
                 }
                 case "trabajar" -> {
                     Tarea tarea = tarea(empresaId, proyecto, uso);

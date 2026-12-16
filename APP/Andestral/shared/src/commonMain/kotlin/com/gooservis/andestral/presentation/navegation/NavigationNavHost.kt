@@ -1,5 +1,14 @@
 package com.gooservis.andestral.presentation.navegation
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import com.gooservis.andestral.data.repository.customer.reuniones.ReunionRepository
+import com.gooservis.andestral.data.repository.customer.equipo.EquipoRepository
+import com.gooservis.andestral.librery.LLAMADA_VIVA
+import com.gooservis.andestral.librery.EnVivo
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
+import com.gooservis.andestral.data.repository.customer.llamadas.LlamadaRepository
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
@@ -72,6 +81,36 @@ fun NavigationNavHost(navHostController: NavHostController, sesionActiva: Boolea
     val grafo = remember { movableContentOf<Screen> { NavigationGraph(navHostController, it) } }
 
     val llamada = koinInject<CUSLlamadaEnCursoViewModel>()
+    val llamadas = koinInject<LlamadaRepository>()
+    val enVivo = koinInject<EnVivo>()
+    val miembrosListos = koinInject<EquipoRepository>().miembros
+    val reunionesListas = koinInject<ReunionRepository>().reuniones
+    LaunchedEffect(sesionActiva) {
+        var anterior = 0
+        if (sesionActiva) {
+            val previa = enVivo.esperar()
+            if (previa != null) {
+                withTimeoutOrNull(15_000) {
+                    if (previa.tipo == LLAMADA_VIVA) miembrosListos.first { lista -> lista.any { it.id == previa.id } }
+                    else {
+                        miembrosListos.first { it.isNotEmpty() }
+                        reunionesListas.first { lista -> lista.any { it.id == previa.id && !it.pasada } }
+                    }
+                }?.let {
+                    navHostController.navigate(if (previa.tipo == LLAMADA_VIVA) Screen.CUSLlamadaEnCursoScreen(previa.id) else Screen.CUSReunionSalaScreen(previa.id)) { launchSingleTop = true }
+                }
+            }
+        }
+        while (sesionActiva) {
+            val miembro = llamadas.entrante()
+            val ruta = navHostController.currentBackStackEntry?.destination?.route.orEmpty()
+            if (miembro != 0 && miembro != anterior && !ruta.contains("CUSLlamada") && !ruta.contains("Sala") && llamada.uiState.value.miembro == null) {
+                navHostController.navigate(Screen.CUSLlamadaEntranteScreen(miembro)) { launchSingleTop = true }
+            }
+            anterior = miembro
+            delay(3000)
+        }
+    }
     val reunion = koinInject<CUSReunionSalaViewModel>()
 
     Box(Modifier.fillMaxSize()) {

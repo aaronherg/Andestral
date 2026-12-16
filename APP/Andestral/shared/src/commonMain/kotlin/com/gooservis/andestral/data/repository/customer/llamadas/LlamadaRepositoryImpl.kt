@@ -1,5 +1,6 @@
 package com.gooservis.andestral.data.repository.customer.llamadas
 
+import kotlinx.serialization.json.JsonObject
 import com.gooservis.andestral.data.repository.general.conexion.Conexion
 import com.gooservis.andestral.data.repository.general.conexion.cuandoTexto
 import io.ktor.http.HttpMethod
@@ -19,6 +20,9 @@ private data class LlamadaDto(
     val resumen: String = "",
     val fechaCreacion: String = ""
 )
+
+@Serializable
+private data class EntranteDto(val miembroId: Int = 0, val motivo: String = "")
 
 private const val LLAMADAS = "/api/comunicaciones/llamadas"
 private const val MODULO = "comunicaciones"
@@ -45,6 +49,13 @@ class LlamadaRepositoryImpl(private val conexion: Conexion) : LlamadaRepository 
                 )
             }
         }
+    }
+
+    override suspend fun entrante(): Int =
+        conexion.uno<EntranteDto>("$LLAMADAS/entrante")?.miembroId ?: 0
+
+    override fun atender() {
+        conexion.enviar(HttpMethod.Post, "$LLAMADAS/atender", JsonObject(emptyMap()), MODULO)
     }
 
     override fun registrar(llamada: Llamada) {

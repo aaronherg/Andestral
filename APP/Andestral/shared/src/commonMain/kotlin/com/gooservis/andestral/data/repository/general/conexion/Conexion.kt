@@ -32,7 +32,8 @@ import kotlinx.serialization.json.JsonObject
 data class Guardado(
     val token: String = "",
     val huella: String = "",
-    val introduccion: Boolean = false
+    val introduccion: Boolean = false,
+    val vivo: String = ""
 )
 
 class Conexion(private val source: AndestralSource, private val local: DefaultLocalDataSource) {

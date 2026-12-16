@@ -25,8 +25,12 @@ import org.vosk.LogLevel
 import org.vosk.Model
 import org.vosk.Recognizer
 import kotlin.concurrent.thread
+import kotlin.math.sqrt
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import kotlin.coroutines.resume
 
+private val PAUSA = 650.milliseconds
 private const val NOMBRE_MODELO = "vosk-model-small-es-0.42"
 
 private object ModeloVoz {
@@ -64,6 +68,45 @@ private object ModeloVoz {
 private fun campo(json: String, nombre: String) =
     Json.parseToJsonElement(json).jsonObject[nombre]?.jsonPrimitive?.content.orEmpty()
 
+private class DetectorDeVoz {
+    private var eco = 0.0
+    private var muestras = 0
+    private var seguidas = 0
+    private var silencios = 0
+    private var avisado = false
+
+    fun hablaEncima(trozo: ByteArray, leidos: Int, sonando: Boolean): Boolean {
+        var suma = 0.0
+        var i = 0
+        while (i + 1 < leidos) {
+            val valor = ((trozo[i + 1].toInt() shl 8) or (trozo[i].toInt() and 0xFF)).toDouble()
+            suma += valor * valor
+            i += 2
+        }
+        val nivel = sqrt(suma / (leidos / 2))
+        if (!sonando) {
+            silencios++
+            seguidas = 0
+            if (silencios > 12) {
+                eco = 0.0
+                muestras = 0
+                avisado = false
+            }
+            return false
+        }
+        silencios = 0
+        muestras++
+        val alto = muestras > 6 && nivel > maxOf(eco * 1.9, 900.0)
+        if (alto) seguidas++ else {
+            seguidas = 0
+            eco = maxOf(nivel, eco * 0.96)
+        }
+        if (seguidas < 3 || avisado) return false
+        avisado = true
+        return true
+    }
+}
+
 actual fun crearOido(): Oido = object : Oido {
     override fun escuchar(): Flow<Dicho> = flow {
         if (!ModeloVoz.carpeta().isDirectory) emit(Dicho("Descargando el reconocimiento de voz (39 MB), solo la primera vez…", aviso = true))
@@ -77,9 +120,16 @@ actual fun crearOido(): Oido = object : Oido {
             Recognizer(modelo, 16000f).use { oyente ->
                 val trozo = ByteArray(3200)
                 var anterior = ""
+                var cambio = TimeSource.Monotonic.markNow()
+                val detector = DetectorDeVoz()
                 while (currentCoroutineContext().isActive) {
                     val leidos = linea.read(trozo, 0, trozo.size)
                     if (leidos <= 0) continue
+                    if (detector.hablaEncima(trozo, leidos, Salida.sonando)) {
+                        oyente.reset()
+                        anterior = ""
+                        emit(Dicho("", voz = true))
+                    }
                     if (oyente.acceptWaveForm(trozo, leidos)) {
                         val texto = campo(oyente.result, "text")
                         anterior = ""
@@ -88,7 +138,12 @@ actual fun crearOido(): Oido = object : Oido {
                         val parcial = campo(oyente.partialResult, "partial")
                         if (parcial.isNotBlank() && parcial != anterior) {
                             anterior = parcial
+                            cambio = TimeSource.Monotonic.markNow()
                             emit(Dicho(parcial))
+                        } else if (parcial.isNotBlank() && cambio.elapsedNow() > PAUSA) {
+                            oyente.reset()
+                            anterior = ""
+                            emit(Dicho(parcial, final = true))
                         }
                     }
                 }
@@ -103,6 +158,9 @@ actual fun crearOido(): Oido = object : Oido {
 private object Salida {
     private var linea: SourceDataLine? = null
     private var formatoActual: AudioFormat? = null
+
+    @Volatile
+    var sonando = false
 
     @Synchronized
     fun abrir(formato: AudioFormat): SourceDataLine {
@@ -132,7 +190,9 @@ actual fun crearAltavoz(): Altavoz = object : Altavoz {
         val activo = { continuacion.isActive && mio == turno }
         continuacion.invokeOnCancellation { Salida.vaciar() }
         thread(isDaemon = true) {
+            Salida.sonando = true
             runCatching { sonar(mp3, activo) }
+            Salida.sonando = false
             if (continuacion.isActive) continuacion.resume(Unit)
         }
         Unit

@@ -107,12 +107,14 @@ public class VozController {
         String[] fallo = new String[1];
         var pensamiento = hilos.submit(() -> {
             StringBuilder pendiente = new StringBuilder();
+            boolean[] primera = {true};
             try {
                 agentes.conversar(contexto, miembroId, historial, parte -> {
                     if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Interrumpido");
                     pendiente.append(parte);
                     int corte;
-                    while ((corte = corte(pendiente)) > 0) {
+                    while ((corte = corte(pendiente, primera[0])) > 0) {
+                        primera[0] = false;
                         encolar(cola, pendiente.substring(0, corte), suya);
                         pendiente.delete(0, corte);
                     }
@@ -156,11 +158,11 @@ public class VozController {
         }, hilos));
     }
 
-    private static int corte(StringBuilder texto) {
+    private static int corte(StringBuilder texto, boolean primera) {
         for (int i = 0; i < texto.length() - 1; i++) {
             char c = texto.charAt(i);
-            boolean fin = (c == '.' || c == '!' || c == '?' || c == ':' || c == '\n') && Character.isWhitespace(texto.charAt(i + 1)) && i >= 11;
-            boolean pausa = c == ',' && i >= 60 && Character.isWhitespace(texto.charAt(i + 1));
+            boolean fin = (c == '.' || c == '!' || c == '?' || c == ':' || c == '\n') && Character.isWhitespace(texto.charAt(i + 1)) && i >= (primera ? 1 : 11);
+            boolean pausa = c == ',' && i >= (primera ? 8 : 60) && Character.isWhitespace(texto.charAt(i + 1));
             if (fin || pausa) return i + 1;
         }
         return 0;

@@ -1,5 +1,9 @@
 package com.gooservis.andestral.presentation.screens.customer.comunicacion.encurso
 
+import com.gooservis.andestral.librery.LLAMADA_VIVA
+import com.gooservis.andestral.librery.LineaViva
+import com.gooservis.andestral.librery.SesionViva
+import com.gooservis.andestral.librery.EnVivo
 import com.gooservis.andestral.data.repository.customer.voz.VozRepository
 import com.gooservis.andestral.data.repository.customer.voz.TurnoVoz
 import com.gooservis.andestral.librery.Conversador
@@ -38,7 +42,8 @@ data class CUSLlamadaEnCursoUiState(
 class CUSLlamadaEnCursoViewModel(
     private val equipoRepository: EquipoRepository,
     private val llamadaRepository: LlamadaRepository,
-    vozRepository: VozRepository
+    vozRepository: VozRepository,
+    private val enVivo: EnVivo
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CUSLlamadaEnCursoUiState())
     val uiState = _uiState.asStateFlow()
@@ -52,7 +57,10 @@ class CUSLlamadaEnCursoViewModel(
         val miembro = equipoRepository.miembros.value.firstOrNull { it.id == miembroId } ?: return
         if (reloj != null) colgar()
         conversador.olvidar()
-        _uiState.update { it.copy(miembro = miembro) }
+        val previa = enVivo.leer()?.takeIf { it.tipo == LLAMADA_VIVA && it.id == miembroId }
+        _uiState.update { s ->
+            s.copy(miembro = miembro, segundos = previa?.segundos ?: 0, frases = previa?.lineas.orEmpty().map { Frase(it.delAgente, it.texto) })
+        }
         reloj = viewModelScope.launch {
             while (true) {
                 delay(1000)
@@ -64,10 +72,17 @@ class CUSLlamadaEnCursoViewModel(
                 .catch { error -> _uiState.update { it.copy(aviso = error.message ?: "No se pudo usar el micrófono.") } }
                 .collect(::oir)
         }
-        responder("Acabo de llamarte. Salúdame en una frase corta.", visible = false)
+        responder(
+            if (previa == null) "Acabo de llamarte. Salúdame en una frase corta." else "Se cortó la llamada y ya volvimos. Di en una frase corta por dónde íbamos.",
+            visible = false
+        )
     }
 
     private fun oir(dicho: Dicho) {
+        if (dicho.voz) {
+            if (!_uiState.value.silenciado && conversador.interrumpidoPorVoz()) interrumpir()
+            return
+        }
         if (dicho.aviso) {
             _uiState.update { it.copy(aviso = dicho.texto) }
             return
@@ -95,6 +110,7 @@ class CUSLlamadaEnCursoViewModel(
         interrumpir()
         val historial = _uiState.value.frases.map { TurnoVoz(it.delAgente, it.texto) }
         _uiState.update { it.copy(frases = if (visible) it.frases + Frase(false, texto) else it.frases, parcial = "", hablando = true) }
+        guardar()
         respuesta = viewModelScope.launch {
             var primera = true
             val fallo = conversador.hablar(miembro.id, texto, historial, { !_uiState.value.callado }) { frase ->
@@ -105,7 +121,14 @@ class CUSLlamadaEnCursoViewModel(
                 }
             }
             _uiState.update { it.copy(hablando = false, aviso = fallo) }
+            guardar()
         }
+    }
+
+    private fun guardar() {
+        val s = _uiState.value
+        val miembro = s.miembro ?: return
+        enVivo.guardar(SesionViva(LLAMADA_VIVA, miembro.id, s.frases.takeLast(40).map { LineaViva(if (it.delAgente) miembro.nombre else "Tú", it.texto, it.delAgente) }, segundos = s.segundos))
     }
 
     fun silenciar() = _uiState.update { it.copy(silenciado = !it.silenciado, parcial = "") }
@@ -124,6 +147,7 @@ class CUSLlamadaEnCursoViewModel(
         val s = _uiState.value
         val miembro = s.miembro ?: return
         _uiState.value = CUSLlamadaEnCursoUiState()
+        enVivo.borrar()
         llamadaRepository.registrar(Llamada(0, miembro.id, "Llamada con ${miembro.nombre}", "Ahora", "${s.segundos / 60} min ${s.segundos % 60} s", TipoLlamada.Saliente, s.frases.lastOrNull()?.texto.orEmpty()))
     }
 }

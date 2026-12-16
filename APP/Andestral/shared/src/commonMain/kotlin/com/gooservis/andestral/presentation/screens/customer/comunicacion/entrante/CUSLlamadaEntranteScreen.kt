@@ -1,5 +1,11 @@
 package com.gooservis.andestral.presentation.screens.customer.comunicacion.entrante
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import org.koin.compose.koinInject
+import com.gooservis.andestral.shared.crearAltavoz
+import com.gooservis.andestral.data.repository.customer.voz.VozRepository
+import com.gooservis.andestral.data.repository.customer.llamadas.LlamadaRepository
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -36,6 +42,13 @@ import org.koin.compose.viewmodel.koinViewModel
 fun CUSLlamadaEntranteScreen(miembroId: Int, onContestar: () -> Unit, onRechazar: () -> Unit, viewModel: CUSLlamadaEntranteViewModel = koinViewModel()) {
     val miembros by viewModel.miembros.collectAsState()
     val miembro = miembros.firstOrNull { it.id == miembroId } ?: return
+    val voces = koinInject<VozRepository>()
+    val llamadas = koinInject<LlamadaRepository>()
+    val altavoz = remember { crearAltavoz() }
+    LaunchedEffect(miembroId) {
+        val audio = voces.muestra(miembro.voz, "Hola, soy ${miembro.nombre}. Te estoy llamando.")
+        if (audio.isNotEmpty()) altavoz.reproducir(audio)
+    }
     val transicion = rememberInfiniteTransition()
     val pulso by transicion.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart))
     Column(Modifier.fillMaxSize().papel().insetsApp().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
@@ -52,8 +65,8 @@ fun CUSLlamadaEntranteScreen(miembroId: Int, onContestar: () -> Unit, onRechazar
             Avatar(miembro.nombre, miembro.agente, tamano = 130.dp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(64.dp)) {
-            BotonRedondo(Icono.Colgar, { viewModel.rechazar(miembroId); onRechazar() }, "Rechazar", color = lapiz.rojo, activo = true, tamano = 78.dp)
-            BotonRedondo(Icono.Telefono, onContestar, "Contestar", color = lapiz.verde, activo = true, tamano = 78.dp)
+            BotonRedondo(Icono.Colgar, { altavoz.detener(); llamadas.atender(); viewModel.rechazar(miembroId); onRechazar() }, "Rechazar", color = lapiz.rojo, activo = true, tamano = 78.dp)
+            BotonRedondo(Icono.Telefono, { altavoz.detener(); llamadas.atender(); onContestar() }, "Contestar", color = lapiz.verde, activo = true, tamano = 78.dp)
         }
     }
 }

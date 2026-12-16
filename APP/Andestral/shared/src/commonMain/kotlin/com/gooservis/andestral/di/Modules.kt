@@ -1,5 +1,6 @@
 package com.gooservis.andestral.di
 
+import com.gooservis.andestral.librery.EnVivo
 import com.gooservis.andestral.data.repository.customer.voz.VozRepository
 import com.gooservis.andestral.data.repository.customer.voz.VozRepositoryImpl
 import com.gooservis.andestral.data.repository.general.conexion.Conexion
@@ -58,6 +59,7 @@ val appModule = module {
 val dataModule = module {
     single { AndestralSource(get(named("andestralApi"))) }
     single { Conexion(get(), get()) }
+    single { EnVivo(get()) }
     single(createdAtStart = true) { TiempoReal(get(), get(named("apiClient"))) }
     single<VozRepository> { VozRepositoryImpl(get()) }
     single<SesionRepository> { SesionRepositoryImpl(get()) }
@@ -91,8 +93,8 @@ val viewModelsModule = module {
     viewModelOf(::IntroductionViewModel)
     viewModelOf(::LoginViewModel)
     viewModelOf(::RegistroViewModel)
-    single { CUSLlamadaEnCursoViewModel(get(), get(), get()) }
-    single { CUSReunionSalaViewModel(get(), get(), get(), get()) }
+    single { CUSLlamadaEnCursoViewModel(get(), get(), get(), get()) }
+    single { CUSReunionSalaViewModel(get(), get(), get(), get(), get()) }
 }
 
 expect val nativeModule: Module

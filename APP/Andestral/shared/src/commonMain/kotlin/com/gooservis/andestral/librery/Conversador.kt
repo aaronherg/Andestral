@@ -86,6 +86,13 @@ class Conversador(private val voz: VozRepository) {
         return if (esEco(texto)) Reaccion.Ignorar else Reaccion.Escuchar
     }
 
+    fun interrumpidoPorVoz(): Boolean {
+        if (activos == 0) return false
+        callar()
+        contaminado = false
+        return true
+    }
+
     fun esEco(texto: String): Boolean {
         val oidas = palabras(texto)
         if (oidas.isEmpty()) return true

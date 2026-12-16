@@ -21,7 +21,10 @@ public class ComunicacionController {
 
     private final com.gooservis.andestral.Services.Agentes.AgenteService agentes;
 
-    public ComunicacionController(ComunicacionService service, ContextoAutenticacionService contextoService, com.gooservis.andestral.Services.Agentes.AgenteService agentes) {
+    private final com.gooservis.andestral.Services.Comunicaciones.EntranteService entrantes;
+
+    public ComunicacionController(ComunicacionService service, ContextoAutenticacionService contextoService, com.gooservis.andestral.Services.Agentes.AgenteService agentes, com.gooservis.andestral.Services.Comunicaciones.EntranteService entrantes) {
+        this.entrantes = entrantes;
         this.agentes = agentes;
         this.service = service;
         this.contextoService = contextoService;
@@ -83,6 +86,25 @@ public class ComunicacionController {
         try {
             var contexto = contextoService.resolver(request);
             return Respuestas.ok(service.llamadas(contexto), "Llamadas obtenidas");
+        } catch (Exception error) {
+            return Respuestas.error(error);
+        }
+    }
+
+    @PostMapping("/llamadas/entrante")
+    public ResponseEntity<ApiResponse<?>> entrante(HttpServletRequest request) {
+        try {
+            return Respuestas.ok(entrantes.pendiente(contextoService.resolver(request)), "Llamada consultada");
+        } catch (Exception error) {
+            return Respuestas.error(error);
+        }
+    }
+
+    @PostMapping("/llamadas/atender")
+    public ResponseEntity<ApiResponse<?>> atender(HttpServletRequest request) {
+        try {
+            entrantes.atender(contextoService.resolver(request));
+            return Respuestas.ok(true, "Llamada atendida");
         } catch (Exception error) {
             return Respuestas.error(error);
         }

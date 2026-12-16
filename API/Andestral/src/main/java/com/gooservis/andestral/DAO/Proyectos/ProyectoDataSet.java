@@ -6,6 +6,7 @@ import java.util.List;
 
 public interface ProyectoDataSet {
     List<Proyecto> findAll(Long empresaId);
+    List<java.util.Map<String, Object>> autonomosConPendientes();
 
     Proyecto findById(Long empresaId, Long id);
 

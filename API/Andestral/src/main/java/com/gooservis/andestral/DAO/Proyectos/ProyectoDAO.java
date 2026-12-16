@@ -21,6 +21,13 @@ public class ProyectoDAO implements ProyectoDataSet {
     }
 
     @Override
+    public List<java.util.Map<String, Object>> autonomosConPendientes() {
+        return jdbc.queryForList("SELECT p.proyectoId, p.empresaId, u.usuarioId, u.usuarioUuid, TRIM(CONCAT(u.nombres, ' ', u.apellidos)) AS nombre "
+                + "FROM Proyectos p JOIN Usuarios u ON u.empresaId=p.empresaId AND u.estado<>'Eliminado' WHERE p.autonomo=1 AND p.estado<>'Eliminado' "
+                + "AND EXISTS (SELECT 1 FROM Tareas t WHERE t.proyectoId=p.proyectoId AND t.estado<>'Eliminado' AND t.estadoTarea IN ('PorHacer','EnCurso'))");
+    }
+
+    @Override
     public List<Proyecto> findAll(Long empresaId) {
         List<Proyecto> lista = jdbc.query(SELECT + "WHERE t.empresaId=? AND t.estado<>'Eliminado' ORDER BY t.proyectoId", new BeanPropertyRowMapper<>(Proyecto.class), empresaId);
         completar(lista);
