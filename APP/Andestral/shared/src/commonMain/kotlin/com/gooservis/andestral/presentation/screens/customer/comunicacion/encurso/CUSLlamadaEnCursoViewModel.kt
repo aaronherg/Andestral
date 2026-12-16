@@ -3,6 +3,7 @@ package com.gooservis.andestral.presentation.screens.customer.comunicacion.encur
 import com.gooservis.andestral.data.repository.customer.voz.VozRepository
 import com.gooservis.andestral.data.repository.customer.voz.TurnoVoz
 import com.gooservis.andestral.librery.Conversador
+import com.gooservis.andestral.librery.Reaccion
 import com.gooservis.andestral.shared.Dicho
 import com.gooservis.andestral.shared.crearOido
 import kotlinx.coroutines.flow.catch
@@ -72,13 +73,14 @@ class CUSLlamadaEnCursoViewModel(
             return
         }
         val s = _uiState.value
-        if (s.silenciado || (s.hablando && conversador.esEco(dicho.texto))) return
-        if (s.hablando && dicho.texto.trim().contains(' ')) interrumpir()
-        if (dicho.final) {
-            if (conversador.esEco(dicho.texto)) _uiState.update { it.copy(parcial = "") }
-            else responder(dicho.texto)
-        } else {
-            _uiState.update { it.copy(parcial = dicho.texto) }
+        if (s.silenciado) return
+        when (conversador.oido(dicho.texto, dicho.final, listOfNotNull(s.miembro?.nombre))) {
+            Reaccion.Ignorar -> if (dicho.final) _uiState.update { it.copy(parcial = "") }
+            Reaccion.Interrumpe -> {
+                interrumpir()
+                if (dicho.final) responder(dicho.texto) else _uiState.update { it.copy(parcial = dicho.texto) }
+            }
+            Reaccion.Escuchar -> if (dicho.final) responder(dicho.texto) else _uiState.update { it.copy(parcial = dicho.texto) }
         }
     }
 

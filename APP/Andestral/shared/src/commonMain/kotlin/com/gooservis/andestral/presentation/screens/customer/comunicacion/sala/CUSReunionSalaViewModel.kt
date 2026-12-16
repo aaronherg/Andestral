@@ -3,6 +3,7 @@ package com.gooservis.andestral.presentation.screens.customer.comunicacion.sala
 import com.gooservis.andestral.data.repository.customer.voz.VozRepository
 import com.gooservis.andestral.data.repository.customer.voz.TurnoVoz
 import com.gooservis.andestral.librery.Conversador
+import com.gooservis.andestral.librery.Reaccion
 import com.gooservis.andestral.shared.Dicho
 import com.gooservis.andestral.shared.crearOido
 import kotlinx.coroutines.flow.catch
@@ -111,9 +112,15 @@ class CUSReunionSalaViewModel(
     private fun oir(dicho: Dicho) {
         val s = _uiState.value
         if (dicho.aviso || !s.micro) return
-        if (s.hablaId != null && conversador.esEco(dicho.texto)) return
-        if (s.hablaId != null && dicho.texto.trim().contains(' ')) interrumpir()
-        if (dicho.final && !conversador.esEco(dicho.texto)) enviar(dicho.texto)
+        when (conversador.oido(dicho.texto, dicho.final, s.participantes.map { it.miembro.nombre })) {
+            Reaccion.Ignorar -> return
+            Reaccion.Interrumpe -> {
+                interrumpir()
+                pendientes.clear()
+                if (dicho.final) enviar(dicho.texto)
+            }
+            Reaccion.Escuchar -> if (dicho.final) enviar(dicho.texto)
+        }
     }
 
     private fun interrumpir() {

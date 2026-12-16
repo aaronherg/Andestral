@@ -6,7 +6,10 @@ import java.net.URI
 import java.util.zip.ZipInputStream
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
-import javazoom.jl.player.Player
+import javax.sound.sampled.SourceDataLine
+import javazoom.jl.decoder.Bitstream
+import javazoom.jl.decoder.Decoder
+import javazoom.jl.decoder.SampleBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -97,24 +100,71 @@ actual fun crearOido(): Oido = object : Oido {
     }.flowOn(Dispatchers.IO)
 }
 
+private object Salida {
+    private var linea: SourceDataLine? = null
+    private var formatoActual: AudioFormat? = null
+
+    @Synchronized
+    fun abrir(formato: AudioFormat): SourceDataLine {
+        linea?.takeIf { it.isOpen && formato.matches(formatoActual) }?.let { return it }
+        linea?.close()
+        return AudioSystem.getSourceDataLine(formato).also {
+            it.open(formato, formato.frameSize * formato.sampleRate.toInt() / 4)
+            it.start()
+            val silencio = ByteArray(formato.frameSize * formato.sampleRate.toInt() / 8)
+            it.write(silencio, 0, silencio.size)
+            linea = it
+            formatoActual = formato
+        }
+    }
+
+    fun vaciar() {
+        linea?.flush()
+    }
+}
+
 actual fun crearAltavoz(): Altavoz = object : Altavoz {
     @Volatile
-    private var actual: Player? = null
+    private var turno = 0
 
     override suspend fun reproducir(mp3: ByteArray) = suspendCancellableCoroutine { continuacion ->
-        val reproductor = Player(ByteArrayInputStream(mp3))
-        actual = reproductor
-        continuacion.invokeOnCancellation { reproductor.close() }
+        val mio = turno
+        val activo = { continuacion.isActive && mio == turno }
+        continuacion.invokeOnCancellation { Salida.vaciar() }
         thread(isDaemon = true) {
-            runCatching { reproductor.play() }
-            reproductor.close()
+            runCatching { sonar(mp3, activo) }
             if (continuacion.isActive) continuacion.resume(Unit)
         }
         Unit
     }
 
+    private fun sonar(mp3: ByteArray, activo: () -> Boolean) {
+        val flujo = Bitstream(ByteArrayInputStream(mp3))
+        val decodificador = Decoder()
+        var linea: SourceDataLine? = null
+        try {
+            while (activo()) {
+                val cabecera = flujo.readFrame() ?: break
+                val bufer = decodificador.decodeFrame(cabecera, flujo) as SampleBuffer
+                val muestras = bufer.bufferLength
+                val bytes = ByteArray(muestras * 2)
+                for (i in 0 until muestras) {
+                    val valor = bufer.buffer[i].toInt()
+                    bytes[i * 2] = valor.toByte()
+                    bytes[i * 2 + 1] = (valor shr 8).toByte()
+                }
+                val salida = linea ?: Salida.abrir(AudioFormat(bufer.sampleFrequency.toFloat(), 16, bufer.channelCount, true, false)).also { linea = it }
+                salida.write(bytes, 0, bytes.size)
+                flujo.closeFrame()
+            }
+            if (activo()) linea?.drain()
+        } finally {
+            flujo.close()
+        }
+    }
+
     override fun detener() {
-        actual?.close()
-        actual = null
+        turno++
+        Salida.vaciar()
     }
 }
