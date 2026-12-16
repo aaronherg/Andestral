@@ -1,5 +1,7 @@
 package com.gooservis.andestral.data.repository.customer.proyectos
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import com.gooservis.andestral.data.repository.general.conexion.Conexion
 import com.gooservis.andestral.data.repository.general.conexion.ProyectoDto
 import com.gooservis.andestral.data.repository.general.conexion.cuandoTexto
@@ -67,6 +69,12 @@ class ProyectoRepositoryImpl(private val conexion: Conexion) : ProyectoRepositor
             originales = emptyMap()
             _proyectos.value = emptyList()
             _tareas.value = emptyList()
+        }
+        conexion.alcance.launch {
+            while (true) {
+                delay(8_000)
+                if (_proyectos.value.any { it.actividad.isNotEmpty() }) refrescar()
+            }
         }
     }
 

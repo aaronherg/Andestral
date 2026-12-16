@@ -134,7 +134,7 @@ fun NavigationNavHost(navHostController: NavHostController, sesionActiva: Boolea
     ) { grafo(inicio) }
     else grafo(inicio)
 
-        if (seccion != null) TrabajandoAhora(Modifier.align(Alignment.BottomStart).padding(16.dp))
+        if (seccion != null) TrabajandoAhora(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 96.dp))
         if (seccion != null) MiniSesion(
             llamada = llamada,
             reunion = reunion,
