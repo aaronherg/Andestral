@@ -8,6 +8,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.gooservis.andestral.ui.theme.TemaApp
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.gooservis.andestral.shared.ActivityProvider
@@ -31,6 +33,10 @@ class MainActivity : ComponentActivity() {
         ActivityProvider.currentActivity = this
 
         setContent {
+            LaunchedEffect(TemaApp.oscuro) {
+                val barra = if (TemaApp.oscuro) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = barra, navigationBarStyle = barra)
+            }
             App()
         }
     }

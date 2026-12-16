@@ -1,590 +1,166 @@
 package com.gooservis.andestral.presentation.component
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import com.gooservis.andestral.ui.theme.VerdeModernoEnd
-import com.gooservis.andestral.ui.theme.VerdeModernoStart
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
-import kotlin.math.abs
-import kotlin.math.roundToInt
+import com.gooservis.andestral.ui.theme.lapiz
 import kotlin.time.Clock
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.todayIn
 
-@Composable
-fun Calendar(
-    label: String,
-    selectedDate: String,
-    onDateChange: (String) -> Unit,
-    borderRadius: Int,
-    borderColor: Brush,
-    borderSize: Int = 2,
-    textSize: Int,
-    verticalPadding: Int,
-    modifier: Modifier = Modifier
-) {
-    var isOpen by remember { mutableStateOf(false) }
-    val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-    val normalizedDate = remember(selectedDate) {
-        selectedDate
-            .trim()
-            .substringBefore('T')
-            .substringBefore(' ')
-    }
-    val initial = remember(normalizedDate) {
-        parseDate(normalizedDate, now.year, now.monthNumber, now.dayOfMonth)
-    }
+private val Meses = listOf("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
 
-    var month by remember { mutableStateOf(initial.month) }
-    var day by remember { mutableStateOf(initial.day) }
-    var year by remember { mutableStateOf(initial.year) }
+fun hoy(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
 
-    val shape = RoundedCornerShape(borderRadius.dp)
+fun fechaCorta(fecha: LocalDate): String {
+    val base = "${fecha.day} ${Meses[fecha.month.ordinal].take(3).lowercase()}"
+    return if (fecha.year == hoy().year) base else "$base ${fecha.year}"
+}
 
-    LaunchedEffect(month, year) {
-        val maxDay = getDaysInMonth(year, month)
-        if (day > maxDay) {
-            day = maxDay
-        }
-    }
-
-    LaunchedEffect(normalizedDate) {
-        val parsed = parseDate(
-            normalizedDate,
-            now.year,
-            now.monthNumber,
-            now.dayOfMonth
-        )
-        year = parsed.year
-        month = parsed.month
-        day = parsed.day
-    }
-
-    Box(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .border(
-                    BorderStroke(borderSize.dp, borderColor),
-                    shape
-                )
-                .clickable {
-                    isOpen = !isOpen
-                }
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = 16.dp,
-                        vertical = verticalPadding.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = normalizedDate.ifEmpty { label },
-                    fontSize = textSize.sp,
-                    color = Color.White.copy(alpha = .68f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Icon(
-                    imageVector = CalendarIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = Color.White.copy(alpha = .68f)
-                )
-            }
-        }
-
-        if (isOpen) {
-            Popup(
-                alignment = Alignment.TopStart,
-                onDismissRequest = {
-                    isOpen = false
-                }
-            ) {
-                DateWheelPopup(
-                    modifier = Modifier.padding(top = 60.dp),
-                    month = month,
-                    day = day,
-                    year = year,
-                    onMonthChange = {
-                        month = it
-                    },
-                    onDayChange = {
-                        day = it
-                    },
-                    onYearChange = {
-                        year = it
-                    },
-                    onCancel = {
-                        isOpen = false
-                    },
-                    onDone = {
-                        onDateChange(formatDate(year, month, day))
-                        isOpen = false
-                    }
-                )
-            }
-        }
-    }
+fun leerFecha(texto: String): LocalDate? {
+    if (texto == "Hoy") return hoy()
+    if (texto == "Mañana") return hoy().plus(1, DateTimeUnit.DAY)
+    val partes = texto.split(" ")
+    val dia = partes.getOrNull(0)?.toIntOrNull() ?: return null
+    val mes = Meses.indexOfFirst { it.take(3).equals(partes.getOrNull(1), true) }
+    if (mes < 0) return null
+    return runCatching { LocalDate(partes.getOrNull(2)?.toIntOrNull() ?: hoy().year, mes + 1, dia) }.getOrNull()
 }
 
 @Composable
-private fun DateWheelPopup(
-    month: Int,
-    day: Int,
-    year: Int,
-    onMonthChange: (Int) -> Unit,
-    onDayChange: (Int) -> Unit,
-    onYearChange: (Int) -> Unit,
-    onCancel: () -> Unit,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val currentYear = Clock.System
-        .now()
-        .toLocalDateTime(TimeZone.currentSystemDefault())
-        .year
-    val months = listOf(
-        "Enero",
-        "Febrero",
-        "Marzo",
-        "Abril",
-        "Mayo",
-        "Junio",
-        "Julio",
-        "Agosto",
-        "Septiembre",
-        "Octubre",
-        "Noviembre",
-        "Diciembre"
-    )
-    val days = (1..getDaysInMonth(year, month)).map {
-        it.toString()
-    }
-    val years = ((currentYear - 80)..(currentYear + 20)).map {
-        it.toString()
-    }
-
-    Column(
-        modifier = modifier
-            .width(340.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.98f))
-            .border(
-                BorderStroke(
-                    0.8.dp,
-                    Color.Black.copy(alpha = 0.08f)
-                ),
-                RoundedCornerShape(20.dp)
-            )
-            .padding(vertical = 10.dp)
+fun CampoSelector(valor: String, etiqueta: String, icono: Icono, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.boceto(color = lapiz.suave.copy(alpha = 0.7f), radio = 12.dp, relleno = lapiz.hoja, semilla = etiqueta.hashCode()).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = 14.dp,
-                    vertical = 4.dp
-                ),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Cancelar",
-                color = Color(0xFF64748B),
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .clickable {
-                        onCancel()
-                    }
-                    .padding(6.dp)
-            )
-            Text(
-                text = "Fecha",
-                color = Color(0xFF111827),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Listo",
-                color = Color(0xFF2563EB),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .clickable {
-                        onDone()
-                    }
-                    .padding(6.dp)
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(184.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(42.dp)
-                    .align(Alignment.Center)
-                    .background(Color(0xFFF8FAFC))
-                    .border(
-                        BorderStroke(
-                            0.6.dp,
-                            Color.Black.copy(alpha = 0.08f)
-                        )
-                    )
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp)
-                    .align(Alignment.Center),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                WheelColumn(
-                    items = months,
-                    selectedIndex = month - 1,
-                    onSelectedIndex = {
-                        onMonthChange(it + 1)
-                    },
-                    modifier = Modifier.weight(1.35f)
-                )
-                WheelColumn(
-                    items = days,
-                    selectedIndex = day - 1,
-                    onSelectedIndex = {
-                        onDayChange(it + 1)
-                    },
-                    modifier = Modifier.weight(0.8f)
-                )
-                WheelColumn(
-                    items = years,
-                    selectedIndex = years
-                        .indexOf(year.toString())
-                        .coerceAtLeast(0),
-                    onSelectedIndex = {
-                        onYearChange(years[it].toInt())
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(184.dp)
-            ) {
-                drawLine(
-                    color = Color.Black.copy(alpha = 0.12f),
-                    start = Offset(
-                        0f,
-                        size.height / 2f - 21.dp.toPx()
-                    ),
-                    end = Offset(
-                        size.width,
-                        size.height / 2f - 21.dp.toPx()
-                    ),
-                    strokeWidth = 1.dp.toPx()
-                )
-                drawLine(
-                    color = Color.Black.copy(alpha = 0.12f),
-                    start = Offset(
-                        0f,
-                        size.height / 2f + 21.dp.toPx()
-                    ),
-                    end = Offset(
-                        size.width,
-                        size.height / 2f + 21.dp.toPx()
-                    ),
-                    strokeWidth = 1.dp.toPx()
-                )
-            }
+        IconoLapiz(icono, color = lapiz.suave, tamano = 22.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Texto(etiqueta, tamano = 12, color = lapiz.suave, lineas = 1)
+            Texto(valor.ifBlank { "Elegir" }, tamano = 16, color = if (valor.isBlank()) lapiz.suave else lapiz.grafito, lineas = 1)
         }
     }
 }
 
 @Composable
-private fun WheelColumn(
-    items: List<String>,
-    selectedIndex: Int,
-    onSelectedIndex: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (items.isEmpty()) {
-        return
-    }
+fun SelectorFecha(valor: String, etiqueta: String, onCambio: (String) -> Unit, modifier: Modifier = Modifier.fillMaxWidth()) {
+    var abierto by remember { mutableStateOf(false) }
+    CampoSelector(valor, etiqueta, Icono.Calendario, modifier) { abierto = true }
+    if (abierto) CalendarioModal(etiqueta, leerFecha(valor), { onCambio(it?.let(::fechaCorta).orEmpty()); abierto = false }) { abierto = false }
+}
 
-    var dragOffset by remember {
-        mutableStateOf(0f)
+@Composable
+fun CalendarioModal(titulo: String, elegida: LocalDate?, onElegir: (LocalDate?) -> Unit, onCerrar: () -> Unit) {
+    val actual = hoy()
+    var mes by remember { mutableStateOf((elegida ?: actual).let { LocalDate(it.year, it.month.ordinal + 1, 1) }) }
+    var vista by remember { mutableStateOf(VistaCalendario.Dias) }
+    var desde by remember { mutableStateOf(mes.year - mes.year % 12) }
+    fun mover(sentido: Int) {
+        when (vista) {
+            VistaCalendario.Dias -> mes = mes.plus(sentido, DateTimeUnit.MONTH)
+            VistaCalendario.Meses -> mes = mes.plus(sentido, DateTimeUnit.YEAR)
+            VistaCalendario.Anios -> desde += sentido * 12
+        }
     }
-    val clampedIndex = selectedIndex.coerceIn(0, items.lastIndex)
-    val itemHeightPx = 34f
-    val dragSensitivity = 0.55f
-    val dragSteps = (dragOffset / itemHeightPx).toInt()
-    val visualOffset = dragOffset - (dragSteps * itemHeightPx)
-    val progress = visualOffset / itemHeightPx
-
-    Column(
-        modifier = modifier
-            .height(184.dp)
-            .pointerInput(items.size, clampedIndex) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        val steps = (dragOffset / itemHeightPx).roundToInt()
-                        if (steps != 0) {
-                            onSelectedIndex(
-                                circularIndex(
-                                    clampedIndex - steps,
-                                    items.size
-                                )
-                            )
+    Modal(titulo, onCerrar, ancho = 420.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconoLapiz(Icono.Atras, Modifier.clickable { mover(-1) }.padding(8.dp), tamano = 24.dp, descripcion = "Anterior")
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                if (vista == VistaCalendario.Anios) Titulo("$desde – ${desde + 11}", tamano = 19)
+                else {
+                    Chip(Meses[mes.month.ordinal], vista == VistaCalendario.Meses, { vista = if (vista == VistaCalendario.Meses) VistaCalendario.Dias else VistaCalendario.Meses }, lapiz.azul, Icono.Abajo)
+                    Chip("${mes.year}", false, {
+                        desde = mes.year - mes.year % 12
+                        vista = VistaCalendario.Anios
+                    }, lapiz.azul, Icono.Abajo)
+                }
+            }
+            IconoLapiz(Icono.Adelante, Modifier.clickable { mover(1) }.padding(8.dp), tamano = 24.dp, descripcion = "Siguiente")
+        }
+        if (vista == VistaCalendario.Meses) RejillaCalendario(Meses.map { it.take(3) }, mes.month.ordinal) {
+            mes = LocalDate(mes.year, it + 1, 1)
+            vista = VistaCalendario.Dias
+        }
+        if (vista == VistaCalendario.Anios) RejillaCalendario(List(12) { "${desde + it}" }, mes.year - desde) {
+            mes = LocalDate(desde + it, mes.month.ordinal + 1, 1)
+            vista = VistaCalendario.Meses
+        }
+        if (vista == VistaCalendario.Dias) {
+        Row {
+            listOf("Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do").forEach { Texto(it, Modifier.weight(1f), tamano = 13, color = lapiz.suave, alineacion = TextAlign.Center) }
+        }
+        val vacios = mes.dayOfWeek.ordinal
+        val dias = mes.plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY).day
+        (List(vacios) { 0 } + (1..dias)).chunked(7).forEach { semana ->
+            Row {
+                repeat(7) { i ->
+                    val dia = semana.getOrNull(i) ?: 0
+                    Box(Modifier.weight(1f).height(42.dp), contentAlignment = Alignment.Center) {
+                        if (dia > 0) {
+                            val fecha = LocalDate(mes.year, mes.month.ordinal + 1, dia)
+                            val marcada = fecha == elegida
+                            val marco = when {
+                                marcada -> Modifier.boceto(radio = 20.dp, rayado = lapiz.verde.copy(alpha = 0.55f), color = lapiz.verde, grosor = 2.dp, semilla = dia)
+                                fecha == actual -> Modifier.boceto(radio = 20.dp, color = lapiz.azul, grosor = 1.8.dp, semilla = dia)
+                                else -> Modifier
+                            }
+                            Box(Modifier.size(38.dp).then(marco).clickable { onElegir(fecha) }, contentAlignment = Alignment.Center) {
+                                Texto("$dia", tamano = 16, color = if (fecha < actual && !marcada) lapiz.suave else lapiz.grafito)
+                            }
                         }
-                        dragOffset = 0f
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        dragOffset += dragAmount * dragSensitivity
-                        change.consume()
                     }
-                )
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        (-2..2).forEach { offset ->
-            val index = circularIndex(
-                clampedIndex + offset - dragSteps,
-                items.size
-            )
-            val distance = abs(offset + progress)
-            val selected = distance < 0.5f
-            val alpha = (1f - (distance * 0.34f))
-                .coerceIn(0.18f, 1f)
-
-            Text(
-                text = items[index],
-                color = Color(0xFF111827).copy(alpha = alpha),
-                fontSize = if (selected) {
-                    25.sp
-                } else {
-                    20.sp
-                },
-                fontWeight = if (selected) {
-                    FontWeight.Medium
-                } else {
-                    FontWeight.Normal
-                },
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
-                    .graphicsLayer {
-                        translationY = visualOffset
-                    }
-                    .clickable {
-                        onSelectedIndex(index)
-                    }
-            )
+                }
+            }
+        }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Hoy", false, { onElegir(actual) })
+            Chip("Mañana", false, { onElegir(actual.plus(1, DateTimeUnit.DAY)) })
+            Chip("En una semana", false, { onElegir(actual.plus(7, DateTimeUnit.DAY)) })
+            Chip("Sin fecha", false, { onElegir(null) })
         }
     }
 }
 
-private fun circularIndex(
-    index: Int,
-    size: Int
-): Int {
-    return ((index % size) + size) % size
-}
+private enum class VistaCalendario { Dias, Meses, Anios }
 
-private data class ParsedDate(
-    val year: Int,
-    val month: Int,
-    val day: Int
-)
-
-private fun parseDate(
-    value: String,
-    fallbackYear: Int,
-    fallbackMonth: Int,
-    fallbackDay: Int
-): ParsedDate {
-    val normalizedValue = value
-        .trim()
-        .substringBefore('T')
-        .substringBefore(' ')
-    val parts = normalizedValue.split("-")
-
-    if (parts.size != 3) {
-        return ParsedDate(
-            fallbackYear,
-            fallbackMonth,
-            fallbackDay
-        )
-    }
-
-    val year = parts.getOrNull(0)?.toIntOrNull() ?: fallbackYear
-    val month = (
-        parts.getOrNull(1)?.toIntOrNull() ?: fallbackMonth
-        ).coerceIn(1, 12)
-    val day = (
-        parts.getOrNull(2)?.toIntOrNull() ?: fallbackDay
-        ).coerceIn(
-        1,
-        getDaysInMonth(year, month)
-    )
-
-    return ParsedDate(year, month, day)
-}
-
-private fun formatDate(
-    year: Int,
-    month: Int,
-    day: Int
-): String {
-    return "$year-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}"
-}
-
-fun getDaysInMonth(
-    year: Int,
-    month: Int
-): Int {
-    return when (month) {
-        1, 3, 5, 7, 8, 10, 12 -> 31
-        4, 6, 9, 11 -> 30
-        2 -> if (isLeapYear(year)) 29 else 28
-        else -> 30
-    }
-}
-
-fun isLeapYear(year: Int): Boolean {
-    return (
-        year % 4 == 0 && year % 100 != 0
-        ) || year % 400 == 0
-}
-
-@Preview
 @Composable
-fun CalendarPreview() {
-    var date by remember {
-        mutableStateOf("2026-05-28")
-    }
-
-    Box(
-        modifier = Modifier
-            .width(360.dp)
-            .background(Color(0xFF07111F))
-            .padding(18.dp)
-    ) {
-        Calendar(
-            label = "Fecha",
-            selectedDate = date,
-            onDateChange = {
-                date = it
-            },
-            borderRadius = 14,
-            borderColor = Brush.horizontalGradient(
-                listOf(
-                    VerdeModernoStart,
-                    VerdeModernoEnd
-                )
-            ),
-            borderSize = 1,
-            textSize = 14,
-            verticalPadding = 14
-        )
+private fun RejillaCalendario(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit) {
+    opciones.indices.chunked(3).forEach { fila ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            fila.forEach { i ->
+                val marcada = i == elegida
+                Box(
+                    Modifier.weight(1f).height(52.dp)
+                        .boceto(color = if (marcada) lapiz.verde else lapiz.tenue, radio = 14.dp, rayado = if (marcada) lapiz.verde.copy(alpha = 0.4f) else Color.Transparent, grosor = if (marcada) 2.dp else 1.2.dp, semilla = i + 370)
+                        .clickable { onElegir(i) },
+                    contentAlignment = Alignment.Center
+                ) { Titulo(opciones[i], tamano = 16) }
+            }
+        }
     }
 }
-
-private val CalendarIcon: ImageVector
-    get() {
-        return ImageVector.Builder(
-            name = "CalendarIcon",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f
-        ).apply {
-            path(fill = SolidColor(Color.Black)) {
-                moveTo(7f, 2f)
-                verticalLineTo(4f)
-                horizontalLineTo(17f)
-                verticalLineTo(2f)
-                horizontalLineTo(19f)
-                verticalLineTo(4f)
-                horizontalLineTo(20f)
-                curveTo(21.1f, 4f, 22f, 4.9f, 22f, 6f)
-                verticalLineTo(20f)
-                curveTo(22f, 21.1f, 21.1f, 22f, 20f, 22f)
-                horizontalLineTo(4f)
-                curveTo(2.9f, 22f, 2f, 21.1f, 2f, 20f)
-                verticalLineTo(6f)
-                curveTo(2f, 4.9f, 2.9f, 4f, 4f, 4f)
-                horizontalLineTo(5f)
-                verticalLineTo(2f)
-                horizontalLineTo(7f)
-                close()
-
-                moveTo(4f, 9f)
-                verticalLineTo(20f)
-                horizontalLineTo(20f)
-                verticalLineTo(9f)
-                horizontalLineTo(4f)
-                close()
-
-                moveTo(4f, 6f)
-                verticalLineTo(7f)
-                horizontalLineTo(20f)
-                verticalLineTo(6f)
-                horizontalLineTo(4f)
-                close()
-            }
-        }.build()
-    }

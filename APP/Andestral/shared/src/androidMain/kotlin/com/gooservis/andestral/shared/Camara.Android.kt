@@ -1,5 +1,6 @@
 package com.gooservis.andestral.shared
 
+import androidx.compose.runtime.getValue
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler

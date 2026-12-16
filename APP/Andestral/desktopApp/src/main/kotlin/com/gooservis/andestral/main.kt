@@ -10,6 +10,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
 import androidx.compose.ui.window.application
 import com.gooservis.andestral.di.initKoin
+import com.gooservis.andestral.ui.theme.TemaApp
 
 fun main() {
     initKoin()
@@ -32,7 +33,8 @@ fun main() {
             MarcoVentana(
                 titulo = "Andestral",
                 estado = estado,
-                alCerrar = ::exitApplication
+                alCerrar = ::exitApplication,
+                colores = ColoresVentana(TemaApp.colores.papel, TemaApp.colores.grafito, TemaApp.colores.suave)
             ) {
                 App()
             }

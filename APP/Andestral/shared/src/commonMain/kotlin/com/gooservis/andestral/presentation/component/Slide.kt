@@ -1,5 +1,6 @@
 package com.gooservis.andestral.presentation.component
 
+import com.gooservis.andestral.librery.estado
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
