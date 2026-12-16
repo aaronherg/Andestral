@@ -2,6 +2,7 @@ package com.gooservis.andestral.Services.Conector;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 public interface OrdenesService {
 
@@ -9,6 +10,10 @@ public interface OrdenesService {
     }
 
     Map<String, Object> ejecutar(Long empresaId, Long estacionId, String tipo, Map<String, Object> datos, int segundos);
+
+    Map<String, Object> ejecutar(Long empresaId, Long estacionId, String tipo, Map<String, Object> datos, int segundos, Consumer<String> parcial);
+
+    boolean parcial(String token, String ordenId, String texto);
 
     List<Orden> recoger(String token);
 

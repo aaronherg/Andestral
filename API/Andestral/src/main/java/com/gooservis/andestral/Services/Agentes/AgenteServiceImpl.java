@@ -23,6 +23,7 @@ import com.gooservis.andestral.Parameters.Proyectos.TareaAgregarParameters;
 import com.gooservis.andestral.Security.ContextoAutenticacion;
 import com.gooservis.andestral.Services.Conector.OrdenesService;
 import com.gooservis.andestral.Services.IA.Cerebro;
+import com.gooservis.andestral.Services.IA.CerebroPlan;
 import com.gooservis.andestral.Services.IA.Herramienta;
 import com.gooservis.andestral.Services.IA.ProveedorIA;
 import com.gooservis.andestral.Services.Motores.MotorService;
@@ -202,9 +203,14 @@ public class AgenteServiceImpl implements AgenteService {
                     + (tarea.getPasos().isEmpty() ? "" : "\nPasos: " + String.join("; ", tarea.getPasos().stream().map(p -> p.getTexto()).toList()))
                     + (tarea.getNotas().isEmpty() ? "" : "\nNotas: " + String.join("; ", tarea.getNotas().stream().filter(n -> !Boolean.TRUE.equals(n.getCambio())).map(n -> n.getTexto()).toList()))
                     + "\nRevisa primero los archivos, haz los cambios y, si puedes, compruébalos. Al terminar resume en pocas frases qué cambiaste y qué quedó sin comprobar.";
-            Cerebro cerebro = abrir(agente, sistema(contexto, agente, proyecto), List.of(new Cerebro.Turno(false, pedido)), herramientasCodigo(), agente.esfuerzo());
-            String resumen = ciclo(empresaId, agente, cerebro, uso -> ejecutarEnEquipo(contexto, agente, proyecto, tarea, base, uso), parte -> {
-            });
+            String resumen;
+            if ("Plan".equals(agente.motor().getAcceso())) {
+                resumen = trabajarConPlan(contexto, agente, proyecto, tarea, base, pedido);
+            } else {
+                Cerebro cerebro = abrir(agente, sistema(contexto, agente, proyecto), List.of(new Cerebro.Turno(false, pedido)), herramientasCodigo(), agente.esfuerzo());
+                resumen = ciclo(empresaId, agente, cerebro, uso -> ejecutarEnEquipo(contexto, agente, proyecto, tarea, base, uso), parte -> {
+                });
+            }
             Map<String, Object> entregado = ordenes.ejecutar(empresaId, proyecto.getEstacionId(), "entregar", con(base, Map.of("mensaje", tarea.getTitulo())), 120);
             entrega.setResumen(resumen.isBlank() ? "Cambios para: " + tarea.getTitulo() : resumen);
             entrega.setArchivos(String.valueOf(entregado.getOrDefault("archivos", "")));
@@ -237,6 +243,21 @@ public class AgenteServiceImpl implements AgenteService {
         eventos.cambio(empresaId, "proyectos");
     }
 
+    private String trabajarConPlan(ContextoAutenticacion contexto, Participante agente, Proyecto proyecto, Tarea tarea, Map<String, Object> base, String pedido) {
+        boolean escribir = !agente.soloLee() && !"No".equals(agente.nivel("Modificar código"));
+        if (escribir && (agente.preguntaTodo() || "Permiso".equals(agente.nivel("Modificar código")))) {
+            pedir(contexto, agente, "Cambiar el código en \"" + tarea.getTitulo() + "\"", "Modificar código");
+        }
+        boolean comandos = escribir && !"No".equals(agente.nivel("Compilar y probar"));
+        if (comandos && "Permiso".equals(agente.nivel("Compilar y probar"))) {
+            pedir(contexto, agente, "Ejecutar comandos en \"" + tarea.getTitulo() + "\"", "Compilar y probar");
+        }
+        Map<String, Object> resultado = ordenes.ejecutar(contexto.empresaId(), proyecto.getEstacionId(), "trabajar", con(base, Map.of(
+                "motor", agente.motor().getCodigo(), "modelo", agente.modelo(), "esfuerzo", agente.esfuerzo(),
+                "sistema", sistema(contexto, agente, proyecto), "pedido", pedido, "escribir", escribir, "comandos", comandos)), 1800);
+        return String.valueOf(resultado.getOrDefault("texto", ""));
+    }
+
     private String ciclo(Long empresaId, Participante agente, Cerebro cerebro, java.util.function.Function<Cerebro.Uso, Cerebro.Resultado> ejecutor, Consumer<String> fragmento) {
         double gastado = 0;
         StringBuilder ultimo = new StringBuilder();
@@ -260,15 +281,18 @@ public class AgenteServiceImpl implements AgenteService {
     }
 
     private Cerebro abrir(Participante agente, String sistema, List<Cerebro.Turno> historial, List<Herramienta> herramientas, String esfuerzo) {
-        return ia.abrir(agente.motor().getCodigo(), new Cerebro.Encargo(agente.clave(), agente.modelo(), esfuerzo, sistema, historial, herramientas, Boolean.TRUE.equals(agente.miembro().getBusquedaWeb())));
+        var encargo = new Cerebro.Encargo(agente.clave(), agente.modelo(), esfuerzo, sistema, historial, herramientas, Boolean.TRUE.equals(agente.miembro().getBusquedaWeb()));
+        if (!"Plan".equals(agente.motor().getAcceso())) return ia.abrir(agente.motor().getCodigo(), encargo);
+        return new CerebroPlan(agente.motor().getCodigo(), encargo, agente.motor().getEmpresaId(), agente.motor().getEstacionId(), ordenes);
     }
 
     private Participante preparar(Long empresaId, Miembro miembro) {
         if (miembro == null || miembro.getMotorCodigo() == null) return null;
         Motor motor = motores.findByCodigo(empresaId, miembro.getMotorCodigo());
         if (motor == null || !Boolean.TRUE.equals(motor.getConectado())) return null;
-        String clave = motorService.clave(empresaId, motor.getCodigo());
-        if (clave == null) return null;
+        boolean porPlan = "Plan".equals(motor.getAcceso());
+        String clave = porPlan ? "" : motorService.clave(empresaId, motor.getCodigo());
+        if (clave == null || (porPlan && motor.getEstacionId() == null)) return null;
         List<String> habilitados = motor.getHabilitados() == null ? List.of() : motor.getHabilitados();
         String elegido = miembro.getModelo() != null && habilitados.contains(miembro.getModelo()) ? miembro.getModelo()
                 : habilitados.isEmpty() ? miembro.getModelo() : habilitados.get(0);
@@ -282,7 +306,10 @@ public class AgenteServiceImpl implements AgenteService {
                 && agente.motor().getGastado() != null && agente.motor().getGastado().compareTo(agente.motor().getLimiteMensual()) >= 0) {
             throw new IllegalArgumentException("El motor llegó a su límite de gasto. Súbelo en Motores.");
         }
-        if (agente == null) throw new IllegalArgumentException("Falta conectar el motor de " + (miembro == null ? "este agente" : miembro.getNombre()) + ". Ve a Motores y pon tu API key.");
+        if (agente == null) throw new IllegalArgumentException("Falta conectar el motor de " + (miembro == null ? "este agente" : miembro.getNombre()) + ". Ve a Motores.");
+        if ("Plan".equals(agente.motor().getAcceso()) && !ordenes.conectada(agente.motor().getEstacionId())) {
+            throw new IllegalArgumentException("El equipo donde está tu plan está apagado. Abre sAndestral.");
+        }
         return agente;
     }
 

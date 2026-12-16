@@ -2,7 +2,7 @@ package com.gooservis.andestral.data.repository.customer.motores
 
 
 
-const val ACCESO_EQUIPO = "Programa en un equipo"
+const val ACCESO_EQUIPO = "Mi plan, en un equipo"
 const val ACCESO_API = "API key"
 
 data class Opcion(val nombre: String, val detalle: String)

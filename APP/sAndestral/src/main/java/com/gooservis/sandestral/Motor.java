@@ -13,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -24,6 +26,11 @@ public class Motor {
     private final Configuracion configuracion;
     private final ClienteApi api;
     private final Ejecutor ejecutor;
+    private final ExecutorService tareas = Executors.newCachedThreadPool(r -> {
+        Thread hilo = new Thread(r, "sandestral-orden");
+        hilo.setDaemon(true);
+        return hilo;
+    });
     private final LinkedBlockingQueue<Boolean> avisos = new LinkedBlockingQueue<>();
     private final HttpClient cliente = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     private volatile WebSocket socket;
@@ -79,7 +86,6 @@ public class Motor {
                     proximoSocket = ahora + 30_000;
                     conectarSocket();
                 }
-                JsonNode ordenes = api.enviar("ordenes", Map.of());
                 if (ahora >= proximosProyectos) {
                     proximosProyectos = ahora + 10_000;
                     List<Proyecto> lista = new ArrayList<>();
@@ -88,9 +94,18 @@ public class Motor {
                 } else {
                     cambiar("Conectado", proyectos);
                 }
-                for (JsonNode orden : ordenes) atender(orden);
-                avisos.poll(socket == null ? 2 : 12, TimeUnit.SECONDS);
-                avisos.clear();
+                JsonNode ordenes = api.enviar("ordenes", Map.of());
+                for (JsonNode orden : ordenes) {
+                    tareas.execute(() -> {
+                        try {
+                            atender(orden);
+                        } catch (InterruptedException error) {
+                            Thread.currentThread().interrupt();
+                        } catch (Exception error) {
+                            bitacora.accept("No se pudo responder al servidor: " + error.getMessage());
+                        }
+                    });
+                }
             } catch (ClienteApi.NoVinculado error) {
                 configuracion.datos().token = "";
                 configuracion.guardar();
@@ -114,11 +129,20 @@ public class Motor {
         String tipo = orden.path("tipo").asText();
         JsonNode datos = orden.path("datos");
         String detalle = datos.path("ruta").asText(datos.path("comando").asText(datos.path("rama").asText()));
-        bitacora.accept(tipo.replace('_', ' ') + " · " + detalle);
+        if (!tipo.equals("planes")) bitacora.accept(tipo.replace('_', ' ') + " · " + detalle);
         Map<String, Object> respuesta = new LinkedHashMap<>();
         respuesta.put("ordenId", id);
         try {
-            respuesta.put("datos", ejecutor.ejecutar(tipo, datos));
+            respuesta.put("datos", ejecutor.ejecutar(tipo, datos, parte -> {
+                try {
+                    return api.enviar("parcial", Map.of("ordenId", id, "datos", Map.of("texto", parte))).path("vigente").asBoolean();
+                } catch (IOException error) {
+                    return false;
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }));
             respuesta.put("correcto", true);
         } catch (IOException | RuntimeException error) {
             respuesta.put("datos", Map.of("error", String.valueOf(error.getMessage())));

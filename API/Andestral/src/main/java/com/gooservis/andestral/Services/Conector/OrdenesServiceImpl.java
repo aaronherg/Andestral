@@ -12,25 +12,25 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.function.Consumer;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.springframework.stereotype.Service;
 
 @Service
 public class OrdenesServiceImpl implements OrdenesService {
     private static final long VIGENCIA_MS = 45_000;
 
-    private record Pendiente(Long estacionId, CompletableFuture<Map<String, Object>> futuro) {
+    private record Pendiente(Long estacionId, CompletableFuture<Map<String, Object>> futuro, LinkedBlockingQueue<String> partes) {
     }
 
     private final VinculoDataSet datos;
     private final TiempoRealService tiempoReal;
     private final Eventos eventos;
-    private final Map<Long, ConcurrentLinkedQueue<Orden>> colas = new ConcurrentHashMap<>();
+    private final Map<Long, LinkedBlockingQueue<Orden>> colas = new ConcurrentHashMap<>();
     private final Map<String, Pendiente> pendientes = new ConcurrentHashMap<>();
     private final Map<Long, Long> vistas = new ConcurrentHashMap<>();
     private final Map<Long, Long> empresas = new ConcurrentHashMap<>();
@@ -71,16 +71,27 @@ public class OrdenesServiceImpl implements OrdenesService {
 
     @Override
     public Map<String, Object> ejecutar(Long empresaId, Long estacionId, String tipo, Map<String, Object> datosOrden, int segundos) {
+        return ejecutar(empresaId, estacionId, tipo, datosOrden, segundos, parte -> {
+        });
+    }
+
+    @Override
+    public Map<String, Object> ejecutar(Long empresaId, Long estacionId, String tipo, Map<String, Object> datosOrden, int segundos, Consumer<String> parcial) {
         if (!conectada(estacionId)) throw new IllegalStateException("El equipo de trabajo está apagado. Abre sAndestral en ese equipo.");
         Orden orden = new Orden(UUID.randomUUID().toString(), tipo, datosOrden);
         CompletableFuture<Map<String, Object>> futuro = new CompletableFuture<>();
-        pendientes.put(orden.ordenId(), new Pendiente(estacionId, futuro));
-        colas.computeIfAbsent(estacionId, k -> new ConcurrentLinkedQueue<>()).add(orden);
+        LinkedBlockingQueue<String> partes = new LinkedBlockingQueue<>();
+        pendientes.put(orden.ordenId(), new Pendiente(estacionId, futuro, partes));
+        colas.computeIfAbsent(estacionId, k -> new LinkedBlockingQueue<>()).add(orden);
         tiempoReal.avisarEstacion(datos.estacionUuid(estacionId));
         try {
-            return futuro.get(segundos, TimeUnit.SECONDS);
-        } catch (TimeoutException error) {
-            throw new IllegalStateException("El equipo no respondió a tiempo.");
+            long limite = System.currentTimeMillis() + segundos * 1000L;
+            while (!futuro.isDone() || !partes.isEmpty()) {
+                String parte = partes.poll(40, TimeUnit.MILLISECONDS);
+                if (parte != null) parcial.accept(parte);
+                else if (System.currentTimeMillis() > limite) throw new IllegalStateException("El equipo no respondió a tiempo.");
+            }
+            return futuro.get();
         } catch (ExecutionException error) {
             throw new IllegalStateException(error.getCause().getMessage());
         } catch (InterruptedException error) {
@@ -101,12 +112,28 @@ public class OrdenesServiceImpl implements OrdenesService {
             eventos.cambio(estacion[1], "estaciones");
         }
         List<Orden> lista = new ArrayList<>();
-        ConcurrentLinkedQueue<Orden> cola = colas.get(estacion[0]);
-        if (cola != null) {
-            Orden orden;
-            while ((orden = cola.poll()) != null) lista.add(orden);
+        LinkedBlockingQueue<Orden> cola = colas.computeIfAbsent(estacion[0], k -> new LinkedBlockingQueue<>());
+        try {
+            Orden primera = cola.poll(20, TimeUnit.SECONDS);
+            if (primera != null) {
+                lista.add(primera);
+                cola.drainTo(lista);
+            }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
         }
+        vistas.put(estacion[0], System.currentTimeMillis());
         return lista;
+    }
+
+    @Override
+    public boolean parcial(String token, String ordenId, String texto) {
+        Long[] estacion = estacion(token);
+        vistas.put(estacion[0], System.currentTimeMillis());
+        Pendiente pendiente = ordenId == null ? null : pendientes.get(ordenId);
+        if (pendiente == null || !pendiente.estacionId().equals(estacion[0])) return false;
+        if (texto != null && !texto.isEmpty()) pendiente.partes().add(texto);
+        return true;
     }
 
     @Override

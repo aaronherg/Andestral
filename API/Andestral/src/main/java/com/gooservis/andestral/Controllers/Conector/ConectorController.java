@@ -30,6 +30,18 @@ public class ConectorController {
         }
     }
 
+    @PostMapping("/parcial")
+    public ResponseEntity<ApiResponse<?>> parcial(@RequestHeader(value = TOKEN, required = false) String token,
+                                                  @RequestBody(required = false) OrdenResultadoParameters parametro) {
+        try {
+            if (parametro == null) throw new IllegalArgumentException("Faltan los datos");
+            String texto = parametro.getDatos() == null ? "" : String.valueOf(parametro.getDatos().getOrDefault("texto", ""));
+            return Respuestas.ok(java.util.Map.of("vigente", service.parcial(token, parametro.getOrdenId(), texto)), "Recibido");
+        } catch (Exception error) {
+            return Respuestas.error(error);
+        }
+    }
+
     @PostMapping("/resultado")
     public ResponseEntity<ApiResponse<?>> resultado(@RequestHeader(value = TOKEN, required = false) String token,
                                                     @RequestBody(required = false) OrdenResultadoParameters parametro) {

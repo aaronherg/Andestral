@@ -69,7 +69,7 @@ class MotorRepositoryImpl(private val conexion: Conexion) : MotorRepository {
     override fun guardar(motor: Motor, clave: String) {
         conexion.enviar(HttpMethod.Put, "$MOTORES/update", buildJsonObject {
             put("codigo", motor.id)
-            put("acceso", if (motor.acceso == ACCESO_API) "API" else "Equipo")
+            put("acceso", if (motor.acceso == ACCESO_API) "API" else "Plan")
             if (motor.computadoraId > 0) put("estacionId", motor.computadoraId)
             put("clave", clave)
             put("organizacion", motor.organizacion)

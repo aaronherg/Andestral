@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 public class Ejecutor {
     private static final Set<String> IGNORADAS = Set.of(".git", "node_modules", "target", "build", ".gradle", ".idea", "dist", "out");
@@ -30,7 +31,15 @@ public class Ejecutor {
         this.configuracion = configuracion;
     }
 
+    private final Planes planes = new Planes();
+
     public Map<String, Object> ejecutar(String tipo, JsonNode datos) throws IOException, InterruptedException {
+        return ejecutar(tipo, datos, parte -> true);
+    }
+
+    public Map<String, Object> ejecutar(String tipo, JsonNode datos, Predicate<String> parcial) throws IOException, InterruptedException {
+        if (tipo.equals("planes")) return planes.estado(datos.path("motor").asText());
+        if (tipo.equals("pensar")) return texto(planes.pensar(datos, parcial));
         String proyectoId = datos.path("proyectoId").asText();
         String elegida = configuracion.datos().carpetas.get(proyectoId);
         if (elegida == null || !Files.isDirectory(Path.of(elegida))) {
@@ -48,6 +57,7 @@ public class Ejecutor {
             case "escribir_archivo" -> escribir(trabajo, datos.path("ruta").asText(), datos.path("contenido").asText());
             case "editar_archivo" -> editar(trabajo, datos.path("ruta").asText(), datos.path("buscar").asText(), datos.path("poner").asText());
             case "ejecutar" -> correr(trabajo, datos.path("comando").asText());
+            case "trabajar" -> texto(planes.trabajar(datos, resolver(trabajo, "."), datos.path("comandos").asBoolean() && configuracion.datos().comandos, parcial));
             case "entregar" -> entregar(repositorio, trabajo, rama, datos.path("mensaje").asText("Cambios"));
             case "integrar" -> integrar(repositorio, trabajo, rama);
             default -> throw new IOException("Orden desconocida: " + tipo);

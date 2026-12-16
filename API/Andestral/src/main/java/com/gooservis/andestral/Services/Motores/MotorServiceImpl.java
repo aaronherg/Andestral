@@ -11,6 +11,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import com.gooservis.andestral.Services.IA.ProveedorIA;
+import com.gooservis.andestral.Services.Conector.OrdenesService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -24,8 +25,10 @@ public class MotorServiceImpl implements MotorService {
     private final ObjectProvider<Cifrador> cifrador;
     private final JsonNode catalogo;
     private final ProveedorIA ia;
+    private final OrdenesService ordenes;
 
-    public MotorServiceImpl(MotorDataSet datos, Predeterminados predeterminados, ObjectProvider<Cifrador> cifrador, ObjectMapper json, ProveedorIA ia) {
+    public MotorServiceImpl(MotorDataSet datos, Predeterminados predeterminados, ObjectProvider<Cifrador> cifrador, ObjectMapper json, ProveedorIA ia, OrdenesService ordenes) {
+        this.ordenes = ordenes;
         this.ia = ia;
         this.datos = datos;
         this.predeterminados = predeterminados;
@@ -49,21 +52,27 @@ public class MotorServiceImpl implements MotorService {
         if (p == null || p.getCodigo() == null || !catalogo.has(p.getCodigo())) throw new IllegalArgumentException("El motor no es válido.");
         Motor actual = datos.findByCodigo(contexto.empresaId(), p.getCodigo());
         if (actual == null) throw new IllegalArgumentException("El motor no existe.");
-        p.setAcceso("API");
-        p.setEstacionId(null);
+        boolean porPlan = "Plan".equals(p.getAcceso());
+        p.setAcceso(porPlan ? "Plan" : "API");
         if (p.getHabilitados() == null || p.getHabilitados().isEmpty()) throw new IllegalArgumentException("Habilita al menos un modelo.");
-        String clave = p.getClave() == null ? "" : p.getClave().trim();
-        if (clave.isEmpty() && actual.getClaveCifrada() == null) throw new IllegalArgumentException("Escribe la API key.");
-        List<String> disponibles = ia.modelos(p.getCodigo(), clave.isEmpty() ? clave(contexto.empresaId(), p.getCodigo()) : clave);
-        disponibles = conNombres(p.getCodigo(), disponibles);
-        List<String> elegidos = p.getHabilitados().stream().filter(disponibles::contains).toList();
-        if (elegidos.isEmpty()) {
-            elegidos = disponibles.stream().filter(m -> m.contains("codex")).limit(1).toList();
-            if (elegidos.isEmpty()) elegidos = disponibles.stream().limit(1).toList();
+        List<String> disponibles;
+        String cifrada = null;
+        String pista = null;
+        if (porPlan) {
+            predeterminados.exigir("estacion", p.getEstacionId(), contexto.empresaId());
+            disponibles = delPlan(contexto.empresaId(), p.getEstacionId(), p.getCodigo());
+            p.setHabilitados(elegir(p.getHabilitados(), disponibles));
+        } else {
+            p.setEstacionId(null);
+            String clave = p.getClave() == null ? "" : p.getClave().trim();
+            if (clave.isEmpty() && actual.getClaveCifrada() == null) throw new IllegalArgumentException("Escribe la API key.");
+            disponibles = conNombres(p.getCodigo(), ia.modelos(p.getCodigo(), clave.isEmpty() ? clave(contexto.empresaId(), p.getCodigo()) : clave));
+            p.setHabilitados(elegir(p.getHabilitados(), disponibles));
+            if (!clave.isEmpty()) {
+                cifrada = cifrar(clave);
+                pista = clave.substring(Math.max(0, clave.length() - 4));
+            }
         }
-        p.setHabilitados(elegidos);
-        String cifrada = clave.isEmpty() ? null : cifrar(clave);
-        String pista = clave.isEmpty() ? null : clave.substring(Math.max(0, clave.length() - 4));
         datos.guardar(contexto.empresaId(), p, cifrada, pista, contexto.usuarioUuid());
         datos.guardarModelos(contexto.empresaId(), p.getCodigo(), disponibles);
         Motor guardado = datos.findByCodigo(contexto.empresaId(), p.getCodigo());
@@ -91,6 +100,23 @@ public class MotorServiceImpl implements MotorService {
     public String identificadorModelo(String codigo, String modelo) {
         JsonNode valor = catalogo.path(codigo).path("identificadores").path(modelo);
         return valor.isMissingNode() ? modelo : valor.asString();
+    }
+
+    private List<String> elegir(List<String> pedidos, List<String> disponibles) {
+        List<String> elegidos = pedidos.stream().filter(disponibles::contains).toList();
+        if (elegidos.isEmpty()) elegidos = disponibles.stream().filter(m -> m.contains("codex")).limit(1).toList();
+        return elegidos.isEmpty() ? disponibles.stream().limit(1).toList() : elegidos;
+    }
+
+    private List<String> delPlan(Long empresaId, Long estacionId, String codigo) {
+        var respuesta = ordenes.ejecutar(empresaId, estacionId, "planes", java.util.Map.of("motor", codigo), 40);
+        if (!Boolean.TRUE.equals(respuesta.get("listo"))) {
+            throw new IllegalArgumentException(String.valueOf(respuesta.getOrDefault("detalle", "Ese equipo no tiene la sesión iniciada.")));
+        }
+        List<String> modelos = new ArrayList<>();
+        if (respuesta.get("modelos") instanceof List<?> lista) lista.forEach(m -> modelos.add(String.valueOf(m)));
+        if (modelos.isEmpty()) catalogo.path(codigo).path("modelos").forEach(m -> modelos.add(m.asString()));
+        return "claude".equals(codigo) ? textos(catalogo.path(codigo).path("modelos")) : modelos;
     }
 
     private List<String> conNombres(String codigo, List<String> identificadores) {
