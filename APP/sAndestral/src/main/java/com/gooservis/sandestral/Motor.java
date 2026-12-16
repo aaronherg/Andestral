@@ -17,6 +17,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 public class Motor {
@@ -36,6 +37,12 @@ public class Motor {
     private volatile WebSocket socket;
     private volatile String estado = "Sin vincular";
     private volatile List<Proyecto> proyectos = List.of();
+    private volatile boolean pausado;
+    private final AtomicInteger enCurso = new AtomicInteger();
+    private final AtomicInteger respuestas = new AtomicInteger();
+    private final AtomicInteger trabajos = new AtomicInteger();
+    private final AtomicInteger entregas = new AtomicInteger();
+    private volatile Map<String, Boolean> planes = Map.of();
     private volatile Consumer<String> bitacora = texto -> {
     };
     private volatile Runnable cambio = () -> {
@@ -60,10 +67,59 @@ public class Motor {
         return proyectos;
     }
 
+    public boolean pausado() {
+        return pausado;
+    }
+
+    public void pausar(boolean valor) {
+        pausado = valor;
+        cambio.run();
+        despertar();
+    }
+
+    public boolean ocupado() {
+        return enCurso.get() > 0;
+    }
+
+    public int respuestas() {
+        return respuestas.get();
+    }
+
+    public int trabajos() {
+        return trabajos.get();
+    }
+
+    public int entregas() {
+        return entregas.get();
+    }
+
+    public Map<String, Boolean> planes() {
+        return planes;
+    }
+
+    public void revisarPlanes() {
+        tareas.execute(() -> {
+            Map<String, Boolean> nuevo = new LinkedHashMap<>();
+            for (String motor : List.of("claude", "openai")) {
+                try {
+                    nuevo.put(motor, Boolean.TRUE.equals(new Planes().estado(motor).get("listo")));
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (Exception error) {
+                    nuevo.put(motor, false);
+                }
+            }
+            planes = nuevo;
+            cambio.run();
+        });
+    }
+
     public void iniciar() {
         Thread hilo = new Thread(this::ciclo, "sandestral");
         hilo.setDaemon(true);
         hilo.start();
+        revisarPlanes();
     }
 
     public void despertar() {
@@ -77,6 +133,12 @@ public class Motor {
             try {
                 if (!configuracion.vinculado()) {
                     cambiar("Sin vincular", List.of());
+                    cerrarSocket();
+                    avisos.poll(2, TimeUnit.SECONDS);
+                    continue;
+                }
+                if (pausado) {
+                    cambiar("En pausa", proyectos);
                     cerrarSocket();
                     avisos.poll(2, TimeUnit.SECONDS);
                     continue;
@@ -97,12 +159,17 @@ public class Motor {
                 JsonNode ordenes = api.enviar("ordenes", Map.of());
                 for (JsonNode orden : ordenes) {
                     tareas.execute(() -> {
+                        enCurso.incrementAndGet();
+                        cambio.run();
                         try {
                             atender(orden);
                         } catch (InterruptedException error) {
                             Thread.currentThread().interrupt();
                         } catch (Exception error) {
                             bitacora.accept("No se pudo responder al servidor: " + error.getMessage());
+                        } finally {
+                            enCurso.decrementAndGet();
+                            cambio.run();
                         }
                     });
                 }
@@ -144,6 +211,9 @@ public class Motor {
                 }
             }));
             respuesta.put("correcto", true);
+            if (tipo.equals("pensar")) respuestas.incrementAndGet();
+            if (tipo.equals("trabajar")) trabajos.incrementAndGet();
+            if (tipo.equals("integrar")) entregas.incrementAndGet();
         } catch (IOException | RuntimeException error) {
             respuesta.put("datos", Map.of("error", String.valueOf(error.getMessage())));
             respuesta.put("correcto", false);
