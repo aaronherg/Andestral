@@ -17,7 +17,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
-import org.springframework.web.util.HtmlUtils;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
@@ -89,7 +88,6 @@ public class CorreoService {
     }
 
     private void enviar(String destino, String asunto, Carta carta) throws Exception {
-        String texto = HtmlUtils.htmlEscape(carta.enTexto(), "UTF-8");
         try {
             JavaMailSender mail = emisor.getIfAvailable();
             if (mail == null) throw new IllegalStateException("No hay servidor de correo");
@@ -98,15 +96,13 @@ public class CorreoService {
             ayuda.setFrom(remitente, "Andestral");
             ayuda.setTo(destino);
             ayuda.setSubject(asunto);
-            ayuda.setText(carta.enTexto(), "<body style=\"margin:0\"><div style=\"display:none;max-height:0;overflow:hidden\">" + texto
-                    + "</div><div style=\"text-align:center;padding:12px 0\"><img src=\"cid:carta\" width=\"600\" alt=\"" + texto
-                    + "\" style=\"width:100%;max-width:600px;height:auto;border:0\"></div></body>");
-            ayuda.addInline("carta", new ByteArrayResource(DibujoCorreo.dibujar(carta)), "image/png");
+            ayuda.setText(carta.enTexto(), HtmlCorreo.armar(carta, "cid:titulo"));
+            ayuda.addInline("titulo", new ByteArrayResource(DibujoCorreo.titulo(carta.titulo(), carta.color())), "image/png");
             mail.send(mensaje);
         } catch (Exception error) {
             if (servicioUrl.isEmpty() || servicioClave.isEmpty()) throw error;
-            LOG.warn("El envío directo falló ({}); se usa el servicio de correo sin dibujo.", error.getClass().getSimpleName());
-            porServicio(destino, asunto, "<div style=\"font:16px/1.7 sans-serif;color:#2b2b30;background:#f5f1e6;border:2px solid #2b2b30;border-radius:22px;max-width:520px;margin:12px auto;padding:28px\">" + texto + "</div>");
+            LOG.warn("El envío directo falló ({}); se usa el servicio de correo.", error.getClass().getSimpleName());
+            porServicio(destino, asunto, HtmlCorreo.armar(carta, null));
         }
     }
 
