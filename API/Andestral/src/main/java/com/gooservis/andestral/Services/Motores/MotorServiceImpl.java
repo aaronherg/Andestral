@@ -55,6 +55,13 @@ public class MotorServiceImpl implements MotorService {
         String clave = p.getClave() == null ? "" : p.getClave().trim();
         if (clave.isEmpty() && actual.getClaveCifrada() == null) throw new IllegalArgumentException("Escribe la API key.");
         List<String> disponibles = ia.modelos(p.getCodigo(), clave.isEmpty() ? clave(contexto.empresaId(), p.getCodigo()) : clave);
+        disponibles = conNombres(p.getCodigo(), disponibles);
+        List<String> elegidos = p.getHabilitados().stream().filter(disponibles::contains).toList();
+        if (elegidos.isEmpty()) {
+            elegidos = disponibles.stream().filter(m -> m.contains("codex")).limit(1).toList();
+            if (elegidos.isEmpty()) elegidos = disponibles.stream().limit(1).toList();
+        }
+        p.setHabilitados(elegidos);
         String cifrada = clave.isEmpty() ? null : cifrar(clave);
         String pista = clave.isEmpty() ? null : clave.substring(Math.max(0, clave.length() - 4));
         datos.guardar(contexto.empresaId(), p, cifrada, pista, contexto.usuarioUuid());
@@ -84,6 +91,12 @@ public class MotorServiceImpl implements MotorService {
     public String identificadorModelo(String codigo, String modelo) {
         JsonNode valor = catalogo.path(codigo).path("identificadores").path(modelo);
         return valor.isMissingNode() ? modelo : valor.asString();
+    }
+
+    private List<String> conNombres(String codigo, List<String> identificadores) {
+        java.util.Map<String, String> nombres = new java.util.HashMap<>();
+        catalogo.path(codigo).path("identificadores").properties().forEach(e -> nombres.putIfAbsent(e.getValue().asString(), e.getKey()));
+        return identificadores.stream().map(id -> "claude".equals(codigo) ? nombres.getOrDefault(id, id) : id).toList();
     }
 
     private String cifrar(String clave) {

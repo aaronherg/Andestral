@@ -41,4 +41,7 @@ class AndestralSource(private val api: AndestralApi) {
     } catch (error: Exception) {
         Resource.Error("No fue posible conectar con el servidor.", type = ResourceErrorType.CONNECTION)
     }
+
+    suspend fun flujo(ruta: String, cuerpo: JsonObject, token: String, linea: suspend (String) -> Unit) =
+        api.flujo(ruta, cuerpo.toString(), token, linea)
 }

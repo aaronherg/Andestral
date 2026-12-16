@@ -1,7 +1,6 @@
 package com.gooservis.andestral.presentation.screens.customer.motores
 
 import com.gooservis.andestral.data.repository.customer.motores.ACCESO_API
-import com.gooservis.andestral.data.repository.customer.motores.ACCESO_EQUIPO
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,7 +40,7 @@ fun CUSMotoresScreen(viewModel: CUSMotoresViewModel = koinViewModel()) {
     var abierto by remember { mutableStateOf<String?>(null) }
     var filtro by remember { mutableStateOf(Filtro()) }
     state.motores.firstOrNull { it.id == abierto }?.let { motor ->
-        CUSMotorModal(motor, state.computadoras, viewModel::guardar, { viewModel.desconectar(motor) }) { abierto = null }
+        CUSMotorModal(motor, viewModel::guardar, { viewModel.desconectar(motor) }) { abierto = null }
     }
     Pantalla("Motores", "Las inteligencias con las que trabaja tu empresa") {
         if (state.cargando) {
@@ -49,7 +48,7 @@ fun CUSMotoresScreen(viewModel: CUSMotoresViewModel = koinViewModel()) {
             return@Pantalla
         }
         val estados = listOf("Conectados", "Sin configurar")
-        val accesos = listOf(ACCESO_EQUIPO, ACCESO_API)
+        val accesos = listOf(ACCESO_API)
         BarraFiltros(filtro, { filtro = it }, listOf("Estado" to estados, "Conexión" to accesos))
         val visibles = state.motores.filter {
             filtro.texto(it.nombre, it.empresa, it.programa, it.modelos.joinToString()) &&
@@ -72,7 +71,7 @@ fun CUSMotoresScreen(viewModel: CUSMotoresViewModel = koinViewModel()) {
                 }
                 Spacer(Modifier.height(14.dp))
                 if (m.conectado) Texto(
-                    if (m.acceso == ACCESO_EQUIPO) "Trabaja en ${equipo?.nombre ?: "un equipo sin elegir"}" else "Por API · clave terminada en ${m.pista}",
+                    "Por API · clave terminada en ${m.pista}",
                     tamano = 14
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {

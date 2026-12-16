@@ -9,6 +9,7 @@ interface ProyectoRepository {
     fun guardarProyecto(proyecto: Proyecto)
     suspend fun crearTarea(tarea: Tarea): Int
     fun guardarTarea(tarea: Tarea)
+    suspend fun trabajar(tareaId: Int): String
     fun eliminarTarea(id: Int)
     fun publicar(proyectoId: Int, mensaje: Mensaje)
 }

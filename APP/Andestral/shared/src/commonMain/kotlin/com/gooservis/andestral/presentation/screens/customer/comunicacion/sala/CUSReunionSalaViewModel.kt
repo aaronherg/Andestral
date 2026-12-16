@@ -1,5 +1,11 @@
 package com.gooservis.andestral.presentation.screens.customer.comunicacion.sala
 
+import com.gooservis.andestral.data.repository.customer.voz.VozRepository
+import com.gooservis.andestral.data.repository.customer.voz.TurnoVoz
+import com.gooservis.andestral.librery.Conversador
+import com.gooservis.andestral.shared.Dicho
+import com.gooservis.andestral.shared.crearOido
+import kotlinx.coroutines.flow.catch
 import com.gooservis.andestral.data.repository.customer.proyectos.LIDER
 import androidx.compose.foundation.layout.size
 import androidx.lifecycle.ViewModel
@@ -56,20 +62,16 @@ data class CUSReunionSalaUiState(
 class CUSReunionSalaViewModel(
     private val reunionRepository: ReunionRepository,
     private val equipoRepository: EquipoRepository,
-    private val proyectoRepository: ProyectoRepository
+    private val proyectoRepository: ProyectoRepository,
+    vozRepository: VozRepository
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CUSReunionSalaUiState())
     val uiState = _uiState.asStateFlow()
     private var trabajo: Job? = null
-    private var turno = 0
-    private val frases = listOf(
-        "Mi idea es empezar por lo más visible y mostrarlo pronto.",
-        "De acuerdo. Puedo tenerlo listo esta semana.",
-        "Ojo: eso necesita una prueba antes de publicar.",
-        "Propongo repartirlo así y revisar el viernes.",
-        "Yo me encargo de anotar lo que quede acordado.",
-        "Si me autorizas, adelanto la parte del servidor."
-    )
+    private val conversador = Conversador(vozRepository)
+    private val pendientes = ArrayDeque<Pair<Int, String>>()
+    private var respuesta: Job? = null
+    private var escucha: Job? = null
 
     private fun participante(m: Miembro) = Participante(
         m,
@@ -81,41 +83,76 @@ class CUSReunionSalaViewModel(
         if (trabajo != null && _uiState.value.reunion?.id == id) return
         val reunion = reunionRepository.reuniones.value.firstOrNull { it.id == id } ?: return
         if (trabajo != null) salir()
-        turno = 0
+        conversador.olvidar()
         val (dentro, fuera) = equipoRepository.miembros.value.partition { it.id in reunion.participantes }
         _uiState.update { it.copy(reunion = reunion, participantes = dentro.map(::participante), disponibles = fuera) }
         trabajo = viewModelScope.launch {
             while (true) {
                 delay(1000)
                 _uiState.update { it.copy(segundos = it.segundos + 1) }
-                if (_uiState.value.segundos % 4 == 0) siguienteVoz()
             }
         }
+        escucha = viewModelScope.launch {
+            crearOido().escuchar()
+                .catch { error -> Notificacion("Micrófono", error.message.orEmpty(), NotificationType.Advertencia) }
+                .collect(::oir)
+        }
     }
 
-    private fun siguienteVoz() {
+    private fun oir(dicho: Dicho) {
+        val s = _uiState.value
+        if (dicho.aviso || !s.micro) return
+        if (s.hablaId != null && conversador.esEco(dicho.texto)) return
+        if (s.hablaId != null && dicho.texto.trim().contains(' ')) interrumpir()
+        if (dicho.final && !conversador.esEco(dicho.texto)) enviar(dicho.texto)
+    }
+
+    private fun interrumpir() {
+        respuesta?.cancel()
+        respuesta = null
+        conversador.callar()
+        _uiState.update { it.copy(hablaId = null, fraseActual = "") }
+    }
+
+    private fun pedir(id: Int, pedido: String) {
+        pendientes.addLast(id to pedido)
+        siguiente()
+    }
+
+    private fun siguiente() {
+        if (respuesta?.isActive == true) return
         val s = _uiState.value
         if (s.todosCallados) return
-        val enCola = s.cola.firstOrNull { id -> s.participantes.any { it.miembro.id == id && !it.silenciado } }
-        val libres = s.participantes.filter { it.miembro.agente && !it.silenciado && it.miembro.palabra == EstadoPalabra.Libre }
-        val habla = enCola ?: if (s.porTurnos || libres.isEmpty()) null else libres[turno % libres.size].miembro.id
-        if (habla == null) {
-            _uiState.update { it.copy(hablaId = null, fraseActual = "") }
-            return
+        val (id, pedido) = pendientes.removeFirstOrNull() ?: return
+        val quien = s.participantes.firstOrNull { it.miembro.id == id && it.miembro.agente && !it.silenciado } ?: return siguiente()
+        val historial = s.intervenciones.takeLast(20).map {
+            val propio = it.autor == quien.miembro.nombre
+            TurnoVoz(propio, if (propio) it.texto else "${it.autor}: ${it.texto}")
         }
-        hablar(habla, frases[turno % frases.size])
-        turno++
-    }
-
-    private fun hablar(id: Int, frase: String) = _uiState.update { s ->
-        val quien = s.participantes.firstOrNull { it.miembro.id == id } ?: return@update s
-        s.copy(
-            hablaId = id,
-            fraseActual = frase,
-            cola = s.cola - id,
-            participantes = s.participantes.map { if (it.miembro.id == id) it.copy(manoLevantada = false, intervenciones = it.intervenciones + 1) else it },
-            intervenciones = s.intervenciones + Intervencion(quien.miembro.nombre, frase, true)
-        )
+        _uiState.update {
+            it.copy(
+                hablaId = id,
+                cola = it.cola - id,
+                participantes = it.participantes.map { p -> if (p.miembro.id == id) p.copy(manoLevantada = false, intervenciones = p.intervenciones + 1) else p }
+            )
+        }
+        val contexto = "Estás en la reunión \"${s.reunion?.titulo}\". Tema actual: ${s.reunion?.temas?.getOrNull(s.tema).orEmpty()}. "
+        respuesta = viewModelScope.launch {
+            var primera = true
+            val fallo = conversador.hablar(id, contexto + pedido, historial, { true }) { frase ->
+                val nueva = primera
+                primera = false
+                _uiState.update {
+                    val lista = if (nueva) it.intervenciones + Intervencion(quien.miembro.nombre, frase, true)
+                    else it.intervenciones.dropLast(1) + Intervencion(quien.miembro.nombre, it.intervenciones.last().texto + " " + frase, true)
+                    it.copy(fraseActual = frase, intervenciones = lista)
+                }
+            }
+            _uiState.update { it.copy(hablaId = null, fraseActual = "") }
+            if (fallo.isNotEmpty()) Notificacion("No pudo responder", fallo, NotificationType.Advertencia)
+            respuesta = null
+            siguiente()
+        }
     }
 
     private fun cambiar(id: Int, cambio: (Participante) -> Participante) = _uiState.update { s ->
@@ -125,7 +162,9 @@ class CUSReunionSalaViewModel(
     fun darPalabra(id: Int) {
         cambiar(id) { it.copy(silenciado = false) }
         _uiState.update { it.copy(todosCallados = false) }
-        hablar(id, "Gracias. ${frases[turno++ % frases.size]}")
+        interrumpir()
+        pendientes.clear()
+        pedir(id, "Te doy la palabra. Da tu punto en pocas frases.")
     }
 
     fun ponerEnCola(id: Int) {
@@ -135,14 +174,17 @@ class CUSReunionSalaViewModel(
 
     fun silenciar(id: Int) {
         cambiar(id) { it.copy(silenciado = !it.silenciado) }
-        _uiState.update { s -> if (s.hablaId == id) s.copy(hablaId = null, fraseActual = "") else s }
+        if (_uiState.value.hablaId == id) {
+            interrumpir()
+            siguiente()
+        }
     }
 
     fun fijar(id: Int) = _uiState.update { it.copy(fijadoId = if (it.fijadoId == id) null else id, vistaOrador = it.fijadoId != id) }
 
     fun resumen(id: Int) {
         cambiar(id) { it.copy(silenciado = false) }
-        hablar(id, "En resumen: avanzamos según lo previsto y necesito una decisión sobre el tema actual.")
+        pedir(id, "Resume en pocas frases lo hablado y qué decisión hace falta.")
     }
 
     fun encargar(id: Int, texto: String) {
@@ -174,23 +216,30 @@ class CUSReunionSalaViewModel(
     fun vista() = _uiState.update { it.copy(vistaOrador = !it.vistaOrador) }
     fun panel(nombre: String?) = _uiState.update { it.copy(panel = if (it.panel == nombre) null else nombre) }
 
-    fun callarTodos() = _uiState.update {
-        val callar = !it.todosCallados
-        it.copy(todosCallados = callar, hablaId = null, fraseActual = "", participantes = it.participantes.map { p -> p.copy(silenciado = callar) })
+    fun callarTodos() {
+        val callar = !_uiState.value.todosCallados
+        if (callar) {
+            pendientes.clear()
+            interrumpir()
+        }
+        _uiState.update { it.copy(todosCallados = callar, participantes = it.participantes.map { p -> p.copy(silenciado = callar) }) }
     }
 
-    fun ronda() = _uiState.update { s ->
-        val ids = s.participantes.filter { !it.silenciado && it.miembro.agente }.map { it.miembro.id }
-        s.copy(cola = ids, porTurnos = true, participantes = s.participantes.map { it.copy(manoLevantada = it.miembro.id in ids) })
+    fun ronda() {
+        val ids = _uiState.value.participantes.filter { !it.silenciado && it.miembro.agente }.map { it.miembro.id }
+        _uiState.update { s -> s.copy(cola = ids, porTurnos = true, participantes = s.participantes.map { it.copy(manoLevantada = it.miembro.id in ids) }) }
+        ids.forEach { pedir(it, "Es tu turno en la ronda. Di tu avance en pocas frases.") }
     }
 
     fun enviar(texto: String) {
         if (texto.isBlank()) return
-        _uiState.update { it.copy(intervenciones = it.intervenciones + Intervencion("Tú", texto.trim(), false), todosCallados = false) }
         val s = _uiState.value
-        val nombrado = s.participantes.firstOrNull { texto.contains(it.miembro.nombre, true) }
-        val responde = nombrado ?: s.participantes.firstOrNull { it.miembro.agente && !it.silenciado } ?: return
-        _uiState.update { it.copy(cola = listOf(responde.miembro.id) + (it.cola - responde.miembro.id)) }
+        val nombrado = s.participantes.firstOrNull { texto.contains(it.miembro.nombre, true) && it.miembro.agente }
+        val responde = nombrado ?: s.participantes.firstOrNull { it.miembro.agente && !it.silenciado && it.miembro.palabra == EstadoPalabra.Libre }
+        interrumpir()
+        pendientes.clear()
+        _uiState.update { it.copy(intervenciones = it.intervenciones + Intervencion("Tú", texto.trim(), false), todosCallados = false) }
+        if (responde != null) pedir(responde.miembro.id, texto.trim())
     }
 
     fun anotar(texto: String) {
@@ -200,6 +249,9 @@ class CUSReunionSalaViewModel(
     fun siguienteTema() = _uiState.update { it.copy(tema = (it.tema + 1) % (it.reunion?.temas?.size ?: 1).coerceAtLeast(1)) }
 
     fun salir() {
+        escucha?.cancel()
+        pendientes.clear()
+        interrumpir()
         trabajo?.cancel()
         trabajo = null
         _uiState.value = CUSReunionSalaUiState()

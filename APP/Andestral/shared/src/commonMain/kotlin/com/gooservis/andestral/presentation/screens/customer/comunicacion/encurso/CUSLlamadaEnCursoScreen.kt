@@ -1,5 +1,6 @@
 package com.gooservis.andestral.presentation.screens.customer.comunicacion.encurso
 
+import androidx.compose.ui.text.style.TextAlign
 import com.gooservis.andestral.presentation.component.IconoLapiz
 import androidx.compose.foundation.clickable
 import org.koin.compose.koinInject
@@ -47,10 +48,12 @@ fun CUSLlamadaEnCursoScreen(miembroId: Int, onColgar: () -> Unit, viewModel: CUS
         Avatar(miembro.nombre, miembro.agente, tamano = 92.dp, activo = !state.callado)
         Titulo(miembro.nombre, tamano = 28)
         Texto("${(state.segundos / 60).toString().padStart(2, '0')}:${(state.segundos % 60).toString().padStart(2, '0')}", color = lapiz.suave)
-        OndaVoz(activa = !state.callado, modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().height(54.dp))
+        OndaVoz(activa = state.hablando && !state.callado, modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().height(54.dp))
         LazyColumn(Modifier.weight(1f).widthIn(max = 620.dp).fillMaxWidth(), lista, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
             items(state.frases) { BurbujaFrase(if (it.delAgente) miembro.nombre else "Tú", it.texto, it.delAgente) }
         }
+        if (state.parcial.isNotBlank()) Texto(state.parcial, color = lapiz.azul, alineacion = TextAlign.Center)
+        if (state.aviso.isNotBlank()) Texto(state.aviso, color = lapiz.naranja, alineacion = TextAlign.Center)
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             BotonRedondo(if (state.silenciado) Icono.Silencio else Icono.Microfono, viewModel::silenciar, "Micrófono", activo = state.silenciado)
             BotonRedondo(Icono.Altavoz, viewModel::altavoz, "Altavoz", activo = state.altavoz)

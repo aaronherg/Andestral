@@ -1,6 +1,7 @@
 package com.gooservis.andestral.di
 
 import com.gooservis.andestral.data.remote.api.andestral.AndestralApi
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.*
 import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -20,6 +21,10 @@ fun provideKtorClient(): HttpClient {
         install(HttpRedirect) {
             checkHttpMethod = false
             allowHttpsDowngrade = true
+        }
+        install(HttpTimeout) {
+            requestTimeoutMillis = 300_000
+            socketTimeoutMillis = 180_000
         }
         install(WebSockets) {
             pingIntervalMillis = 20_000

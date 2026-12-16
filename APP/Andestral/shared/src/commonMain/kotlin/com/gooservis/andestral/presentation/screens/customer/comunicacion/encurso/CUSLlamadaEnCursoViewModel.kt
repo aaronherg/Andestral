@@ -1,5 +1,11 @@
 package com.gooservis.andestral.presentation.screens.customer.comunicacion.encurso
 
+import com.gooservis.andestral.data.repository.customer.voz.VozRepository
+import com.gooservis.andestral.data.repository.customer.voz.TurnoVoz
+import com.gooservis.andestral.librery.Conversador
+import com.gooservis.andestral.shared.Dicho
+import com.gooservis.andestral.shared.crearOido
+import kotlinx.coroutines.flow.catch
 import androidx.compose.foundation.layout.size
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,47 +28,97 @@ data class CUSLlamadaEnCursoUiState(
     val segundos: Int = 0,
     val silenciado: Boolean = false,
     val altavoz: Boolean = false,
-    val callado: Boolean = false
+    val callado: Boolean = false,
+    val parcial: String = "",
+    val aviso: String = "",
+    val hablando: Boolean = false
 )
 
 class CUSLlamadaEnCursoViewModel(
     private val equipoRepository: EquipoRepository,
-    private val llamadaRepository: LlamadaRepository
+    private val llamadaRepository: LlamadaRepository,
+    vozRepository: VozRepository
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CUSLlamadaEnCursoUiState())
     val uiState = _uiState.asStateFlow()
-    private var trabajo: Job? = null
+    private val conversador = Conversador(vozRepository)
+    private var reloj: Job? = null
+    private var escucha: Job? = null
+    private var respuesta: Job? = null
 
     fun iniciar(miembroId: Int) {
-        if (trabajo != null && _uiState.value.miembro?.id == miembroId) return
+        if (reloj != null && _uiState.value.miembro?.id == miembroId) return
         val miembro = equipoRepository.miembros.value.firstOrNull { it.id == miembroId } ?: return
-        if (trabajo != null) colgar()
+        if (reloj != null) colgar()
+        conversador.olvidar()
         _uiState.update { it.copy(miembro = miembro) }
-        val guion = llamadaRepository.conversacion(miembroId)
-        trabajo = viewModelScope.launch {
-            var siguiente = 0
+        reloj = viewModelScope.launch {
             while (true) {
                 delay(1000)
                 _uiState.update { it.copy(segundos = it.segundos + 1) }
-                val s = _uiState.value
-                if (s.segundos % 3 == 1 && siguiente < guion.size) {
-                    val frase = guion[siguiente]
-                    if (!(frase.delAgente && s.callado)) {
-                        siguiente++
-                        _uiState.update { it.copy(frases = it.frases + frase) }
-                    }
-                }
             }
+        }
+        escucha = viewModelScope.launch {
+            crearOido().escuchar()
+                .catch { error -> _uiState.update { it.copy(aviso = error.message ?: "No se pudo usar el micrófono.") } }
+                .collect(::oir)
+        }
+        responder("Acabo de llamarte. Salúdame en una frase corta.", visible = false)
+    }
+
+    private fun oir(dicho: Dicho) {
+        if (dicho.aviso) {
+            _uiState.update { it.copy(aviso = dicho.texto) }
+            return
+        }
+        val s = _uiState.value
+        if (s.silenciado || (s.hablando && conversador.esEco(dicho.texto))) return
+        if (s.hablando && dicho.texto.trim().contains(' ')) interrumpir()
+        if (dicho.final) {
+            if (conversador.esEco(dicho.texto)) _uiState.update { it.copy(parcial = "") }
+            else responder(dicho.texto)
+        } else {
+            _uiState.update { it.copy(parcial = dicho.texto) }
         }
     }
 
-    fun silenciar() = _uiState.update { it.copy(silenciado = !it.silenciado) }
+    private fun interrumpir() {
+        respuesta?.cancel()
+        conversador.callar()
+        _uiState.update { it.copy(hablando = false) }
+    }
+
+    private fun responder(texto: String, visible: Boolean = true) {
+        val miembro = _uiState.value.miembro ?: return
+        interrumpir()
+        val historial = _uiState.value.frases.map { TurnoVoz(it.delAgente, it.texto) }
+        _uiState.update { it.copy(frases = if (visible) it.frases + Frase(false, texto) else it.frases, parcial = "", hablando = true) }
+        respuesta = viewModelScope.launch {
+            var primera = true
+            val fallo = conversador.hablar(miembro.id, texto, historial, { !_uiState.value.callado }) { frase ->
+                val nueva = primera
+                primera = false
+                _uiState.update { s ->
+                    s.copy(frases = if (nueva) s.frases + Frase(true, frase) else s.frases.dropLast(1) + Frase(true, s.frases.last().texto + " " + frase))
+                }
+            }
+            _uiState.update { it.copy(hablando = false, aviso = fallo) }
+        }
+    }
+
+    fun silenciar() = _uiState.update { it.copy(silenciado = !it.silenciado, parcial = "") }
     fun altavoz() = _uiState.update { it.copy(altavoz = !it.altavoz) }
-    fun callar() = _uiState.update { it.copy(callado = !it.callado) }
+
+    fun callar() {
+        _uiState.update { it.copy(callado = !it.callado) }
+        if (_uiState.value.callado) conversador.callar()
+    }
 
     fun colgar() {
-        trabajo?.cancel()
-        trabajo = null
+        reloj?.cancel()
+        reloj = null
+        escucha?.cancel()
+        interrumpir()
         val s = _uiState.value
         val miembro = s.miembro ?: return
         _uiState.value = CUSLlamadaEnCursoUiState()

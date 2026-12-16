@@ -176,6 +176,8 @@ kotlin {
         jvmMain {
             dependsOn(roomMain)
             dependencies {
+                implementation("com.alphacephei:vosk:0.3.45")
+                implementation("javazoom:jlayer:1.0.1")
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutinesSwing)
                 implementation(libs.zxing.core)

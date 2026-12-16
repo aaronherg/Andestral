@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
 
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isStatusBarContrastEnforced = false

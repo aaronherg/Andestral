@@ -47,8 +47,6 @@ class LlamadaRepositoryImpl(private val conexion: Conexion) : LlamadaRepository 
         }
     }
 
-    override fun conversacion(miembroId: Int): List<Frase> = emptyList()
-
     override fun registrar(llamada: Llamada) {
         val numeros = llamada.duracion.split(" ").mapNotNull { it.toIntOrNull() }
         conexion.enviar(HttpMethod.Post, "$LLAMADAS/add", buildJsonObject {

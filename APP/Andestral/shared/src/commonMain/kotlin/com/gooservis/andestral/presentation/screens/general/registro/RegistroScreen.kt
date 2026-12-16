@@ -76,8 +76,8 @@ fun RegistroScreen(
                                 0 -> {
                                     Pareja(
                                         amplio,
-                                        { m -> Input(state.nombres, { v -> viewModel.cambiar { it.copy(nombres = v) } }, "Nombres", m) },
-                                        { m -> Input(state.apellidos, { v -> viewModel.cambiar { it.copy(apellidos = v) } }, "Apellidos", m) }
+                                        { m -> Input(state.nombres, { v -> viewModel.cambiar { it.copy(nombres = v) } }, "Nombres", modifier = m) },
+                                        { m -> Input(state.apellidos, { v -> viewModel.cambiar { it.copy(apellidos = v) } }, "Apellidos", modifier = m) }
                                     )
                                     Input(state.correo, { v -> viewModel.cambiar { it.copy(correo = v) } }, "Correo")
                                     CampoTelefono(state.pais, state.prefijo, state.telefono, { p -> viewModel.cambiar { it.copy(pais = p.codigo, prefijo = p.prefijo) } }, { v -> viewModel.cambiar { it.copy(telefono = v) } })

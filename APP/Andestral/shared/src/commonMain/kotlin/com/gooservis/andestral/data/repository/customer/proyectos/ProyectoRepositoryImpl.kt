@@ -180,6 +180,12 @@ class ProyectoRepositoryImpl(private val conexion: Conexion) : ProyectoRepositor
         }
     }
 
+    override suspend fun trabajar(tareaId: Int): String {
+        val respuesta = conexion.pedir(HttpMethod.Post, "$TAREAS/trabajar", buildJsonObject { put("tareaId", tareaId) })
+        conexion.avisar(MODULO)
+        return if (respuesta is Resource.Error) respuesta.message.orEmpty() else ""
+    }
+
     override fun eliminarTarea(id: Int) {
         _tareas.update { lista -> lista.filterNot { it.id == id } }
         conexion.enviar(HttpMethod.Delete, "$TAREAS/delete", buildJsonObject { put("tareaId", id) }, MODULO)

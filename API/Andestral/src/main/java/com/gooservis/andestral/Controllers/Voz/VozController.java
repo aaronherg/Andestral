@@ -67,7 +67,7 @@ public class VozController {
     }
 
     @PostMapping("/conversar")
-    public ResponseEntity<?> conversar(@RequestBody(required = false) VozParameters parametro, HttpServletRequest request) {
+    public ResponseEntity<StreamingResponseBody> conversar(@RequestBody(required = false) VozParameters parametro, HttpServletRequest request) {
         try {
             ContextoAutenticacion contexto = contextoService.resolver(request);
             if (parametro == null || parametro.getMiembroId() == null || Texto.limpio(parametro.getTexto()).isEmpty()) {
@@ -83,7 +83,10 @@ public class VozController {
             StreamingResponseBody cuerpo = salida -> transmitir(salida, contexto, parametro.getMiembroId(), historial);
             return ResponseEntity.ok().header("Content-Type", "application/x-ndjson; charset=utf-8").body(cuerpo);
         } catch (Exception error) {
-            return Respuestas.error(error);
+            String mensaje = error.getMessage() == null ? "Solicitud no válida" : error.getMessage();
+            StreamingResponseBody cuerpo = salida -> escribir(salida, Map.of("error", mensaje));
+            return ResponseEntity.status(error instanceof SecurityException ? 403 : 400)
+                    .header("Content-Type", "application/x-ndjson; charset=utf-8").body(cuerpo);
         }
     }
 

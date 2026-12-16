@@ -13,7 +13,7 @@ import com.gooservis.andestral.presentation.component.Titulo
 @Composable
 fun CUSVincularEquipoModal(codigo: String, onCerrar: () -> Unit) {
     Modal("Vincular un equipo", onCerrar, "Una PC o servidor donde los agentes puedan trabajar") {
-        listOf("Instala el programa Andestral Conector en ese equipo.", "Ábrelo y escribe este código. Vence en 15 minutos.", "Los agentes que tengas allí (Claude Code, Codex…) aparecerán solos.").forEachIndexed { i, paso ->
+        listOf("Abre sAndestral (sAndestral.jar, con Java 17) en ese equipo.", "Escribe este código. Vence en 15 minutos.", "Elige allí la carpeta de cada proyecto que asignes a este equipo.").forEachIndexed { i, paso ->
             Fila(paso, "Paso ${i + 1}", Icono.Check)
         }
         Titulo(codigo.ifEmpty { "····-····" }, Modifier.fillMaxWidth(), tamano = 34, alineacion = TextAlign.Center)

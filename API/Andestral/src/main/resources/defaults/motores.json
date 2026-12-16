@@ -9,7 +9,7 @@
   "openai": {
     "nombre": "OpenAI", "empresa": "OpenAI", "programa": "Codex",
     "modelos": ["Codex", "GPT-6 Luna"],
-    "identificadores": {"Codex": "gpt-6-luna", "GPT-6 Luna": "gpt-6-luna"},
+    "identificadores": {"Codex": "gpt-5-codex", "GPT-6 Luna": "gpt-6-luna"},
     "esfuerzos": ["Bajo", "Medio", "Alto", "Muy alto"],
     "modos": [["Solo lectura", "Revisa y responde; no escribe."], ["Escribe en el proyecto", "Cambia archivos de la carpeta del proyecto."], ["Acceso completo", "Puede ejecutar y usar la red sin preguntar."]]
   }

@@ -74,6 +74,9 @@ class Conexion(private val source: AndestralSource, private val local: DefaultLo
         return respuesta
     }
 
+    suspend fun flujo(ruta: String, cuerpo: JsonObject, linea: suspend (String) -> Unit) =
+        source.flujo(ruta, cuerpo, _guardado.value?.token.orEmpty(), linea)
+
     suspend inline fun <reified T> uno(ruta: String, cuerpo: JsonObject = JsonObject(emptyMap())): T? {
         val data = (pedir(HttpMethod.Post, ruta, cuerpo) as? Resource.Success)?.data ?: return null
         return runCatching { json.decodeFromJsonElement(kotlinx.serialization.serializer<T>(), data) }.getOrNull()

@@ -1,5 +1,10 @@
 package com.gooservis.andestral.data.remote.api.andestral
 
+import io.ktor.client.request.preparePost
+import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readUTF8Line
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.request
@@ -20,4 +25,19 @@ class AndestralApi(private val client: HttpClient, baseUrl: String) {
             cabeceras.forEach { (nombre, valor) -> header(nombre, valor) }
             setBody(cuerpo)
         }
+
+    suspend fun flujo(ruta: String, cuerpo: String, token: String, linea: suspend (String) -> Unit) {
+        client.preparePost("$baseUrl$ruta") {
+            contentType(ContentType.Application.Json)
+            header("Authorization", "Bearer $token")
+            setBody(cuerpo)
+        }.execute { respuesta ->
+            if (!respuesta.status.isSuccess()) {
+                linea(respuesta.bodyAsText())
+            } else {
+                val canal = respuesta.bodyAsChannel()
+                while (true) linea(canal.readUTF8Line() ?: break)
+            }
+        }
+    }
 }
