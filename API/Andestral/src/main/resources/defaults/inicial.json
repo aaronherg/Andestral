@@ -1,0 +1,273 @@
+{
+  "acciones": {
+    "Proyectos": [
+      "Crear proyectos",
+      "Editar objetivo y fechas",
+      "Sumar integrantes",
+      "Quitar integrantes",
+      "Archivar proyectos",
+      "Ver presupuesto"
+    ],
+    "Tareas": [
+      "Crear tareas",
+      "Repartir responsables",
+      "Cambiar prioridad",
+      "Poner fechas",
+      "Mover de estado",
+      "Dividir en pasos",
+      "Cerrar tareas",
+      "Reabrir tareas",
+      "Eliminar tareas"
+    ],
+    "Conversación": [
+      "Escribir en el proyecto",
+      "Intervenir sin que le pregunten",
+      "Llamar al líder",
+      "Llamar a otros agentes",
+      "Convocar reuniones",
+      "Dar y quitar la palabra",
+      "Resumir acuerdos"
+    ],
+    "Código y entregas": [
+      "Leer el repositorio",
+      "Modificar código",
+      "Hacer commit",
+      "Subir a GitHub",
+      "Compilar y probar",
+      "Generar instaladores",
+      "Desplegar al servidor",
+      "Cambiar la base de datos"
+    ],
+    "Permisos y control": [
+      "Aprobar solicitudes",
+      "Pedir autorizaciones",
+      "Ver la bitácora",
+      "Cambiar reglas",
+      "Administrar roles",
+      "Gastar en modelos de IA"
+    ]
+  },
+  "roles": [
+    {
+      "nombre": "Project Manager",
+      "descripcion": "Coordina, reparte y autoriza",
+      "acciones": {
+        "Desplegar al servidor": "Permiso",
+        "Cambiar la base de datos": "Permiso",
+        "Crear proyectos": "Libre",
+        "Editar objetivo y fechas": "Libre",
+        "Sumar integrantes": "Libre",
+        "Quitar integrantes": "Libre",
+        "Archivar proyectos": "Libre",
+        "Ver presupuesto": "Libre",
+        "Crear tareas": "Libre",
+        "Repartir responsables": "Libre",
+        "Cambiar prioridad": "Libre",
+        "Poner fechas": "Libre",
+        "Mover de estado": "Libre",
+        "Dividir en pasos": "Libre",
+        "Cerrar tareas": "Libre",
+        "Reabrir tareas": "Libre",
+        "Eliminar tareas": "Libre",
+        "Escribir en el proyecto": "Libre",
+        "Intervenir sin que le pregunten": "Libre",
+        "Llamar al líder": "Libre",
+        "Llamar a otros agentes": "Libre",
+        "Convocar reuniones": "Libre",
+        "Dar y quitar la palabra": "Libre",
+        "Resumir acuerdos": "Libre",
+        "Leer el repositorio": "Libre",
+        "Modificar código": "Libre",
+        "Hacer commit": "Libre",
+        "Subir a GitHub": "Libre",
+        "Compilar y probar": "Libre",
+        "Generar instaladores": "Libre",
+        "Aprobar solicitudes": "Libre",
+        "Pedir autorizaciones": "Libre",
+        "Ver la bitácora": "Libre",
+        "Cambiar reglas": "Libre",
+        "Gastar en modelos de IA": "Libre"
+      }
+    },
+    {
+      "nombre": "Programador",
+      "descripcion": "Construye y corrige",
+      "acciones": {
+        "Subir a GitHub": "Permiso",
+        "Cambiar la base de datos": "Permiso",
+        "Llamar al líder": "Permiso",
+        "Escribir en el proyecto": "Libre",
+        "Leer el repositorio": "Libre",
+        "Ver la bitácora": "Libre",
+        "Pedir autorizaciones": "Libre",
+        "Mover de estado": "Libre",
+        "Dividir en pasos": "Libre",
+        "Modificar código": "Libre",
+        "Compilar y probar": "Libre",
+        "Hacer commit": "Libre",
+        "Crear tareas": "Libre"
+      }
+    },
+    {
+      "nombre": "Diseñador",
+      "descripcion": "Define cómo se ve y se usa",
+      "acciones": {
+        "Modificar código": "Permiso",
+        "Hacer commit": "Permiso",
+        "Escribir en el proyecto": "Libre",
+        "Leer el repositorio": "Libre",
+        "Ver la bitácora": "Libre",
+        "Pedir autorizaciones": "Libre",
+        "Mover de estado": "Libre",
+        "Dividir en pasos": "Libre",
+        "Crear tareas": "Libre",
+        "Intervenir sin que le pregunten": "Libre"
+      }
+    },
+    {
+      "nombre": "Calidad y seguridad",
+      "descripcion": "Prueba antes de entregar",
+      "acciones": {
+        "Cerrar tareas": "Permiso",
+        "Llamar al líder": "Permiso",
+        "Escribir en el proyecto": "Libre",
+        "Leer el repositorio": "Libre",
+        "Ver la bitácora": "Libre",
+        "Pedir autorizaciones": "Libre",
+        "Mover de estado": "Libre",
+        "Dividir en pasos": "Libre",
+        "Compilar y probar": "Libre",
+        "Crear tareas": "Libre",
+        "Reabrir tareas": "Libre"
+      }
+    },
+    {
+      "nombre": "Soporte",
+      "descripcion": "Acompaña a los clientes",
+      "acciones": {
+        "Crear tareas": "Permiso",
+        "Escribir en el proyecto": "Libre",
+        "Ver la bitácora": "Libre",
+        "Llamar al líder": "Libre"
+      }
+    },
+    {
+      "nombre": "Arquitecto",
+      "descripcion": "Cuida las decisiones técnicas",
+      "acciones": {
+        "Modificar código": "Permiso",
+        "Cambiar la base de datos": "Permiso",
+        "Escribir en el proyecto": "Libre",
+        "Leer el repositorio": "Libre",
+        "Ver la bitácora": "Libre",
+        "Pedir autorizaciones": "Libre",
+        "Mover de estado": "Libre",
+        "Dividir en pasos": "Libre",
+        "Crear tareas": "Libre",
+        "Cambiar prioridad": "Libre",
+        "Intervenir sin que le pregunten": "Libre",
+        "Convocar reuniones": "Libre"
+      }
+    },
+    {
+      "nombre": "Operaciones",
+      "descripcion": "Servidores e instaladores",
+      "acciones": {
+        "Desplegar al servidor": "Permiso",
+        "Cambiar la base de datos": "Permiso",
+        "Escribir en el proyecto": "Libre",
+        "Leer el repositorio": "Libre",
+        "Ver la bitácora": "Libre",
+        "Pedir autorizaciones": "Libre",
+        "Mover de estado": "Libre",
+        "Dividir en pasos": "Libre",
+        "Compilar y probar": "Libre",
+        "Generar instaladores": "Libre"
+      }
+    },
+    {
+      "nombre": "Documentador",
+      "descripcion": "Anota y resume",
+      "acciones": {
+        "Crear tareas": "Permiso",
+        "Escribir en el proyecto": "Libre",
+        "Ver la bitácora": "Libre",
+        "Resumir acuerdos": "Libre",
+        "Leer el repositorio": "Libre"
+      }
+    }
+  ],
+  "reglas": [
+    {
+      "titulo": "Escalar al líder humano",
+      "detalle": "Si nadie por encima puede autorizar, el Project Manager te llama.",
+      "activa": true
+    },
+    {
+      "titulo": "Silencio inmediato",
+      "detalle": "Si un humano dice \"cállate\", el agente deja de hablar.",
+      "activa": true
+    },
+    {
+      "titulo": "Turnos en reuniones",
+      "detalle": "Cada quien expone su idea antes de debatir.",
+      "activa": true
+    },
+    {
+      "titulo": "Toda tarea con responsable",
+      "detalle": "Ninguna tarea queda sin alguien que responda por ella.",
+      "activa": true
+    },
+    {
+      "titulo": "No molestar de noche",
+      "detalle": "Entre 10 p. m. y 7 a. m. solo llamadas urgentes.",
+      "activa": false
+    }
+  ],
+  "demo": {
+    "agentes": [
+      [
+        "Atlas",
+        "Project Manager",
+        "claude",
+        "Claude Opus 5.5",
+        "Planifica y coordina"
+      ],
+      [
+        "Nova",
+        "Programador",
+        "openai",
+        "Codex",
+        "Servidor y base de datos"
+      ],
+      [
+        "Lumen",
+        "Diseñador",
+        "claude",
+        "Claude Sonnet 5.5",
+        "Diseño de pantallas"
+      ],
+      [
+        "Vigía",
+        "Calidad y seguridad",
+        "openai",
+        "Codex",
+        "Pruebas y calidad"
+      ],
+      [
+        "Iris",
+        "Programador",
+        "claude",
+        "Claude Sonnet 5.5",
+        "App móvil y escritorio"
+      ],
+      [
+        "Kai",
+        "Documentador",
+        "claude",
+        "Claude Haiku 5.5",
+        "Documentación y resúmenes"
+      ]
+    ]
+  }
+}

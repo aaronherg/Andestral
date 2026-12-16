@@ -1,0 +1,16 @@
+{
+  "claude": {
+    "nombre": "Claude", "empresa": "Anthropic", "programa": "Claude Code",
+    "modelos": ["Claude Fable 5.2", "Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5"],
+    "identificadores": {"Claude Fable 5.2": "claude-fable-5-2", "Claude Opus 5.5": "claude-opus-5-5", "Claude Sonnet 5.5": "claude-sonnet-5-5", "Claude Haiku 5.5": "claude-haiku-5-5"},
+    "esfuerzos": ["Bajo", "Medio", "Alto", "Muy alto", "Máximo"],
+    "modos": [["Solo planifica", "Lee y propone; no cambia nada."], ["Pregunta antes de cambiar", "Pide permiso en cada cambio."], ["Edita y pregunta lo delicado", "Cambia archivos; consulta comandos y entregas."], ["Autónomo", "Trabaja solo y entrega para revisión."]]
+  },
+  "openai": {
+    "nombre": "OpenAI", "empresa": "OpenAI", "programa": "Codex",
+    "modelos": ["Codex", "GPT-6 Luna"],
+    "identificadores": {"Codex": "gpt-6-luna", "GPT-6 Luna": "gpt-6-luna"},
+    "esfuerzos": ["Bajo", "Medio", "Alto", "Muy alto"],
+    "modos": [["Solo lectura", "Revisa y responde; no escribe."], ["Escribe en el proyecto", "Cambia archivos de la carpeta del proyecto."], ["Acceso completo", "Puede ejecutar y usar la red sin preguntar."]]
+  }
+}

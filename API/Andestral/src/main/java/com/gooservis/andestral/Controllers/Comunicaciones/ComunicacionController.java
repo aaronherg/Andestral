@@ -1,0 +1,76 @@
+package com.gooservis.andestral.Controllers.Comunicaciones;
+
+import com.gooservis.andestral.Componentes.Respuestas;
+import com.gooservis.andestral.Parameters.Comunicaciones.ReunionParameters;
+import com.gooservis.andestral.Parameters.Response.ApiResponse;
+import com.gooservis.andestral.Services.Comunicaciones.ComunicacionService;
+import com.gooservis.andestral.Services.Seguridad.ContextoAutenticacionService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/comunicaciones")
+public class ComunicacionController {
+    private final ComunicacionService service;
+    private final ContextoAutenticacionService contextoService;
+
+    public ComunicacionController(ComunicacionService service, ContextoAutenticacionService contextoService) {
+        this.service = service;
+        this.contextoService = contextoService;
+    }
+
+    @PostMapping("/reuniones/getAll")
+    public ResponseEntity<ApiResponse<?>> reuniones(HttpServletRequest request) {
+        try {
+            var contexto = contextoService.resolver(request);
+            return Respuestas.ok(service.reuniones(contexto), "Reuniones obtenidas");
+        } catch (Exception error) {
+            return Respuestas.error(error);
+        }
+    }
+
+    @PostMapping("/reuniones/add")
+    public ResponseEntity<ApiResponse<?>> agendar(@RequestBody(required = false) ReunionParameters parametro, HttpServletRequest request) {
+        try {
+            var contexto = contextoService.resolver(request);
+            return Respuestas.ok(service.agendar(contexto, parametro), "Reunión agendada");
+        } catch (Exception error) {
+            return Respuestas.error(error);
+        }
+    }
+
+    @PutMapping("/reuniones/cerrar")
+    public ResponseEntity<ApiResponse<?>> cerrar(@RequestBody(required = false) ReunionParameters parametro, HttpServletRequest request) {
+        try {
+            var contexto = contextoService.resolver(request);
+            return Respuestas.ok(service.cerrar(contexto, parametro), "Reunión cerrada");
+        } catch (Exception error) {
+            return Respuestas.error(error);
+        }
+    }
+
+    @PostMapping("/reuniones/acuerdos")
+    public ResponseEntity<ApiResponse<?>> acuerdo(@RequestBody(required = false) ReunionParameters parametro, HttpServletRequest request) {
+        try {
+            var contexto = contextoService.resolver(request);
+            return Respuestas.ok(service.acordar(contexto, parametro), "Acuerdo anotado");
+        } catch (Exception error) {
+            return Respuestas.error(error);
+        }
+    }
+
+    @PostMapping("/llamadas/getAll")
+    public ResponseEntity<ApiResponse<?>> llamadas(HttpServletRequest request) {
+        try {
+            var contexto = contextoService.resolver(request);
+            return Respuestas.ok(service.llamadas(contexto), "Llamadas obtenidas");
+        } catch (Exception error) {
+            return Respuestas.error(error);
+        }
+    }
+}
