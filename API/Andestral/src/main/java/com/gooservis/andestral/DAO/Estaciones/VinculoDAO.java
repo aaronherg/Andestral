@@ -51,6 +51,16 @@ public class VinculoDAO implements VinculoDataSet {
     }
 
     @Override
+    public String estacionUuid(Long estacionId) {
+        return jdbc.queryForList("SELECT estacionUuid FROM Estaciones WHERE estacionId=?", String.class, estacionId).stream().findFirst().orElse(null);
+    }
+
+    @Override
+    public java.util.List<java.util.Map<String, Object>> proyectos(Long estacionId) {
+        return jdbc.queryForList("SELECT proyectoId, nombre FROM Proyectos WHERE estacionId=? AND estado<>'Eliminado' ORDER BY nombre", estacionId);
+    }
+
+    @Override
     public void apagarTodas() {
         jdbc.update("UPDATE Estaciones SET conectada=0");
     }

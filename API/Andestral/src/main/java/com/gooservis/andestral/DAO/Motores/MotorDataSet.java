@@ -14,6 +14,7 @@ public interface MotorDataSet {
 
     void guardar(Long empresaId, MotorParameters p, String claveCifrada, String pista, String actor);
 
+    void guardarModelos(Long empresaId, String codigo, List<String> modelos);
     void desconectar(Long empresaId, String codigo, String actor);
 
     void sumarGasto(Long empresaId, String codigo, BigDecimal costo);

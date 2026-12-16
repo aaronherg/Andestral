@@ -2,6 +2,7 @@ package com.gooservis.andestral.DAO.Estaciones;
 
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.Map;
 
 public interface VinculoDataSet {
     void crearCodigo(Long empresaId, String codigoHash, Timestamp expira);
@@ -17,6 +18,8 @@ public interface VinculoDataSet {
     void marcar(Long estacionId, boolean conectada);
 
     void apagarTodas();
+    String estacionUuid(Long estacionId);
+    List<Map<String, Object>> proyectos(Long estacionId);
 
     void asignarProyectos(Long empresaId, Long estacionId, List<Long> proyectos);
 }

@@ -23,7 +23,10 @@ public class TareaController {
     private final TareaService service;
     private final ContextoAutenticacionService contextoService;
 
-    public TareaController(TareaService service, ContextoAutenticacionService contextoService) {
+    private final com.gooservis.andestral.Services.Agentes.AgenteService agentes;
+
+    public TareaController(TareaService service, ContextoAutenticacionService contextoService, com.gooservis.andestral.Services.Agentes.AgenteService agentes) {
+        this.agentes = agentes;
         this.service = service;
         this.contextoService = contextoService;
     }
@@ -81,5 +84,15 @@ public class TareaController {
     private boolean eliminado(ContextoAutenticacion contexto, TareaIdParameters parametro) {
         service.eliminar(contexto, parametro == null ? null : parametro.getTareaId());
         return true;
+    }
+
+    @PostMapping("/trabajar")
+    public ResponseEntity<ApiResponse<?>> trabajar(@RequestBody(required = false) com.gooservis.andestral.Parameters.Proyectos.TareaIdParameters parametro, HttpServletRequest request) {
+        try {
+            agentes.trabajar(contextoService.resolver(request), parametro == null ? null : parametro.getTareaId());
+            return Respuestas.ok(true, "El agente empezó a trabajar");
+        } catch (Exception error) {
+            return Respuestas.error(error);
+        }
     }
 }

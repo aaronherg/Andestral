@@ -54,8 +54,13 @@ public class MotorDAO implements MotorDataSet {
     }
 
     @Override
+    public void guardarModelos(Long empresaId, String codigo, List<String> modelos) {
+        jdbc.update("UPDATE Motores SET modelosDisponibles=? WHERE empresaId=? AND codigo=?", Texto.unir(modelos), empresaId, codigo);
+    }
+
+    @Override
     public void desconectar(Long empresaId, String codigo, String actor) {
-        jdbc.update("UPDATE Motores SET conectado=0, claveCifrada=NULL, pista='', estacionId=NULL, habilitados=NULL, fechaModificacion=NOW(3), version=version+1, usuarioModificacionUuid=? WHERE empresaId=? AND codigo=?", actor, empresaId, codigo);
+        jdbc.update("UPDATE Motores SET conectado=0, claveCifrada=NULL, pista='', estacionId=NULL, habilitados=NULL, modelosDisponibles=NULL, fechaModificacion=NOW(3), version=version+1, usuarioModificacionUuid=? WHERE empresaId=? AND codigo=?", actor, empresaId, codigo);
     }
 
     @Override

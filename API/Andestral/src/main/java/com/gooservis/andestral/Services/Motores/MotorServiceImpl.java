@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import com.gooservis.andestral.Services.IA.ProveedorIA;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -22,8 +23,10 @@ public class MotorServiceImpl implements MotorService {
     private final Predeterminados predeterminados;
     private final ObjectProvider<Cifrador> cifrador;
     private final JsonNode catalogo;
+    private final ProveedorIA ia;
 
-    public MotorServiceImpl(MotorDataSet datos, Predeterminados predeterminados, ObjectProvider<Cifrador> cifrador, ObjectMapper json) {
+    public MotorServiceImpl(MotorDataSet datos, Predeterminados predeterminados, ObjectProvider<Cifrador> cifrador, ObjectMapper json, ProveedorIA ia) {
+        this.ia = ia;
         this.datos = datos;
         this.predeterminados = predeterminados;
         this.cifrador = cifrador;
@@ -46,23 +49,16 @@ public class MotorServiceImpl implements MotorService {
         if (p == null || p.getCodigo() == null || !catalogo.has(p.getCodigo())) throw new IllegalArgumentException("El motor no es válido.");
         Motor actual = datos.findByCodigo(contexto.empresaId(), p.getCodigo());
         if (actual == null) throw new IllegalArgumentException("El motor no existe.");
-        boolean porApi = "API".equals(p.getAcceso());
-        p.setAcceso(porApi ? "API" : "Equipo");
+        p.setAcceso("API");
+        p.setEstacionId(null);
         if (p.getHabilitados() == null || p.getHabilitados().isEmpty()) throw new IllegalArgumentException("Habilita al menos un modelo.");
         String clave = p.getClave() == null ? "" : p.getClave().trim();
-        if (porApi) {
-            if (clave.isEmpty() && actual.getClaveCifrada() == null) throw new IllegalArgumentException("Escribe la API key.");
-            p.setEstacionId(null);
-        } else {
-            predeterminados.exigir("estacion", p.getEstacionId(), contexto.empresaId());
-        }
-        String cifrada = null;
-        String pista = null;
-        if (porApi && !clave.isEmpty()) {
-            cifrada = cifrar(clave);
-            pista = clave.substring(Math.max(0, clave.length() - 4));
-        }
+        if (clave.isEmpty() && actual.getClaveCifrada() == null) throw new IllegalArgumentException("Escribe la API key.");
+        List<String> disponibles = ia.modelos(p.getCodigo(), clave.isEmpty() ? clave(contexto.empresaId(), p.getCodigo()) : clave);
+        String cifrada = clave.isEmpty() ? null : cifrar(clave);
+        String pista = clave.isEmpty() ? null : clave.substring(Math.max(0, clave.length() - 4));
         datos.guardar(contexto.empresaId(), p, cifrada, pista, contexto.usuarioUuid());
+        datos.guardarModelos(contexto.empresaId(), p.getCodigo(), disponibles);
         Motor guardado = datos.findByCodigo(contexto.empresaId(), p.getCodigo());
         completar(guardado);
         return guardado;
@@ -109,7 +105,7 @@ public class MotorServiceImpl implements MotorService {
         motor.setNombre(info.path("nombre").asString());
         motor.setEmpresa(info.path("empresa").asString());
         motor.setPrograma(info.path("programa").asString());
-        motor.setModelos(textos(info.path("modelos")));
+        motor.setModelos(motor.getModelosDisponibles() == null || motor.getModelosDisponibles().isEmpty() ? textos(info.path("modelos")) : motor.getModelosDisponibles());
         motor.setEsfuerzos(textos(info.path("esfuerzos")));
         List<List<String>> modos = new ArrayList<>();
         info.path("modos").forEach(m -> modos.add(textos(m)));

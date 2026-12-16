@@ -35,6 +35,17 @@ public class TiempoRealServiceImpl implements TiempoRealService {
         envios.execute(() -> luminis.publicar(SERVIDOR, destino, mensaje));
     }
 
+    @Override
+    public Map<String, Object> credencialEstacion(String estacionUuid) {
+        if (!luminis.listo()) return Map.of("disponible", false, "url", "", "usuario", "", "apikey", "");
+        return Map.of("disponible", true, "url", luminis.socket(), "usuario", "est-" + estacionUuid, "apikey", luminis.claveDispositivos());
+    }
+
+    @Override
+    public void avisarEstacion(String estacionUuid) {
+        if (luminis.listo()) envios.execute(() -> luminis.publicar(SERVIDOR, "est-" + estacionUuid, Map.of("tipo", "orden")));
+    }
+
     @PreDestroy
     public void detener() {
         envios.shutdown();

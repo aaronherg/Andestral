@@ -1,0 +1,446 @@
+package com.gooservis.andestral.Services.Agentes;
+
+import com.gooservis.andestral.Componentes.Eventos;
+import com.gooservis.andestral.Componentes.Predeterminados;
+import com.gooservis.andestral.Componentes.Texto;
+import com.gooservis.andestral.DAO.Equipo.MiembroDataSet;
+import com.gooservis.andestral.DAO.Equipo.RolDataSet;
+import com.gooservis.andestral.DAO.Motores.MotorDataSet;
+import com.gooservis.andestral.DAO.Permisos.AutorizacionDataSet;
+import com.gooservis.andestral.DAO.Permisos.RegistroDataSet;
+import com.gooservis.andestral.DAO.Proyectos.ProyectoDataSet;
+import com.gooservis.andestral.DAO.Proyectos.SeguimientoDataSet;
+import com.gooservis.andestral.DAO.Proyectos.TareaDataSet;
+import com.gooservis.andestral.Models.Equipo.Miembro;
+import com.gooservis.andestral.Models.Motores.Motor;
+import com.gooservis.andestral.Models.Permisos.Autorizacion;
+import com.gooservis.andestral.Models.Proyectos.Entrega;
+import com.gooservis.andestral.Models.Proyectos.Proyecto;
+import com.gooservis.andestral.Models.Proyectos.Tarea;
+import com.gooservis.andestral.Parameters.Permisos.AutorizacionAgregarParameters;
+import com.gooservis.andestral.Parameters.Proyectos.TareaAgregarParameters;
+import com.gooservis.andestral.Security.ContextoAutenticacion;
+import com.gooservis.andestral.Services.Conector.OrdenesService;
+import com.gooservis.andestral.Services.IA.Cerebro;
+import com.gooservis.andestral.Services.IA.Herramienta;
+import com.gooservis.andestral.Services.IA.ProveedorIA;
+import com.gooservis.andestral.Services.Motores.MotorService;
+import jakarta.annotation.PreDestroy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+@Service
+public class AgenteServiceImpl implements AgenteService {
+    private static final Logger LOG = LoggerFactory.getLogger(AgenteServiceImpl.class);
+    private static final int VUELTAS = 40;
+    private static final int ESPERA_PERMISO_MS = 600_000;
+
+    private final MiembroDataSet miembros;
+    private final RolDataSet roles;
+    private final MotorDataSet motores;
+    private final MotorService motorService;
+    private final ProyectoDataSet proyectos;
+    private final TareaDataSet tareas;
+    private final SeguimientoDataSet seguimiento;
+    private final AutorizacionDataSet autorizaciones;
+    private final RegistroDataSet registros;
+    private final Predeterminados predeterminados;
+    private final OrdenesService ordenes;
+    private final ProveedorIA ia;
+    private final Eventos eventos;
+    private final ExecutorService trabajos = Executors.newCachedThreadPool();
+    private final Set<String> ocupados = ConcurrentHashMap.newKeySet();
+
+    public AgenteServiceImpl(MiembroDataSet miembros, RolDataSet roles, MotorDataSet motores, MotorService motorService,
+                             ProyectoDataSet proyectos, TareaDataSet tareas, SeguimientoDataSet seguimiento,
+                             AutorizacionDataSet autorizaciones, RegistroDataSet registros, Predeterminados predeterminados,
+                             OrdenesService ordenes, ProveedorIA ia, Eventos eventos) {
+        this.miembros = miembros;
+        this.roles = roles;
+        this.motores = motores;
+        this.motorService = motorService;
+        this.proyectos = proyectos;
+        this.tareas = tareas;
+        this.seguimiento = seguimiento;
+        this.autorizaciones = autorizaciones;
+        this.registros = registros;
+        this.predeterminados = predeterminados;
+        this.ordenes = ordenes;
+        this.ia = ia;
+        this.eventos = eventos;
+    }
+
+    @PreDestroy
+    public void detener() {
+        trabajos.shutdownNow();
+    }
+
+    @Override
+    public void responderProyecto(ContextoAutenticacion contexto, Long proyectoId, String texto) {
+        Proyecto proyecto = proyectos.findById(contexto.empresaId(), proyectoId);
+        if (proyecto == null) return;
+        Long empresaId = contexto.empresaId();
+        List<Miembro> candidatos = miembros.findAll(empresaId).stream()
+                .filter(m -> Boolean.TRUE.equals(m.getAgente()) && proyecto.getIntegrantes().contains(m.getMiembroId()))
+                .filter(m -> !"Silencio".equals(m.getPalabra()))
+                .toList();
+        if (candidatos.isEmpty()) return;
+        String minusculas = texto.toLowerCase();
+        Miembro elegido = candidatos.stream().filter(m -> minusculas.contains(m.getNombre().toLowerCase())).findFirst()
+                .orElseGet(() -> candidatos.stream().filter(m -> preparar(empresaId, m) != null)
+                        .filter(m -> "Libre".equals(preparar(empresaId, m).nivel("Crear tareas"))).findFirst()
+                        .orElse(candidatos.get(0)));
+        String llave = "proyecto-" + proyectoId;
+        trabajos.execute(() -> {
+            synchronized (llave.intern()) {
+                conversarEnProyecto(contexto, proyecto, elegido);
+            }
+        });
+    }
+
+    private void conversarEnProyecto(ContextoAutenticacion contexto, Proyecto proyecto, Miembro elegido) {
+        Long empresaId = contexto.empresaId();
+        List<Long> creadas = new ArrayList<>();
+        String respuesta;
+        try {
+            Participante agente = exigir(empresaId, elegido);
+            List<Cerebro.Turno> historial = new ArrayList<>();
+            var mensajes = seguimiento.mensajes(empresaId, proyecto.getProyectoId());
+            mensajes.subList(Math.max(0, mensajes.size() - 30), mensajes.size()).forEach(m -> {
+                boolean propio = elegido.getMiembroId().equals(m.getMiembroId());
+                String autor = m.getMiembroId() == null ? contexto.nombre() : nombre(empresaId, m.getMiembroId());
+                historial.add(new Cerebro.Turno(propio, propio ? m.getTexto() : autor + ": " + m.getTexto()));
+            });
+            while (!historial.isEmpty() && historial.get(0).delAgente()) historial.remove(0);
+            Cerebro cerebro = abrir(agente, sistema(contexto, agente, proyecto), historial, herramientasProyecto(), agente.esfuerzo());
+            respuesta = ciclo(cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), parte -> {
+            });
+        } catch (Exception error) {
+            LOG.warn("El agente no pudo responder: {}", error.getMessage());
+            respuesta = "No pude responder: " + error.getMessage();
+        }
+        if (respuesta.isBlank()) respuesta = "Listo.";
+        seguimiento.agregarMensaje(empresaId, proyecto.getProyectoId(), elegido.getMiembroId(), respuesta,
+                creadas.isEmpty() ? null : String.join(",", creadas.stream().map(String::valueOf).toList()), contexto.usuarioUuid());
+        eventos.cambio(empresaId, "mensajes");
+    }
+
+    @Override
+    public void conversar(ContextoAutenticacion contexto, Long miembroId, List<Cerebro.Turno> historial, Consumer<String> fragmento) {
+        predeterminados.exigir("miembro", miembroId, contexto.empresaId());
+        Participante agente = exigir(contexto.empresaId(), miembros.findById(contexto.empresaId(), miembroId));
+        Proyecto proyecto = proyectos.findAll(contexto.empresaId()).stream()
+                .filter(p -> p.getIntegrantes().contains(miembroId)).reduce((a, b) -> b).orElse(null);
+        String sistema = sistema(contexto, agente, proyecto)
+                + "\nEstás en una llamada de voz. Responde hablando: frases cortas y naturales, sin listas, sin símbolos ni formato. "
+                + "Contesta en una a tres frases salvo que te pidan detalle.";
+        List<Cerebro.Turno> turnos = new ArrayList<>(historial);
+        while (!turnos.isEmpty() && turnos.get(0).delAgente()) turnos.remove(0);
+        Cerebro cerebro = abrir(agente, sistema, turnos, proyecto == null ? List.of() : herramientasProyecto(), "low");
+        List<Long> creadas = new ArrayList<>();
+        ciclo(cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), fragmento);
+    }
+
+    @Override
+    public void trabajar(ContextoAutenticacion contexto, Long tareaId) {
+        Long empresaId = contexto.empresaId();
+        Tarea tarea = tareaId == null ? null : tareas.findById(empresaId, tareaId);
+        if (tarea == null) throw new IllegalArgumentException("La tarea no existe.");
+        Proyecto proyecto = proyectos.findById(empresaId, tarea.getProyectoId());
+        Miembro miembro = tarea.getResponsables().stream().map(id -> miembros.findById(empresaId, id))
+                .filter(m -> m != null && Boolean.TRUE.equals(m.getAgente())).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Asigna primero un agente como responsable."));
+        Participante agente = exigir(empresaId, miembro);
+        if (proyecto.getEstacionId() == null) throw new IllegalArgumentException("El proyecto no tiene lugar de trabajo. Conéctalo en la pestaña Trabajo.");
+        if (!ordenes.conectada(proyecto.getEstacionId())) throw new IllegalArgumentException("El equipo de trabajo está apagado. Abre sAndestral en ese equipo.");
+        String llave = "tarea-" + tareaId;
+        if (!ocupados.add(llave)) throw new IllegalArgumentException("Ya hay un agente trabajando en esta tarea.");
+        trabajos.execute(() -> {
+            try {
+                realizar(contexto, agente, proyecto, tarea);
+            } finally {
+                ocupados.remove(llave);
+            }
+        });
+    }
+
+    private void realizar(ContextoAutenticacion contexto, Participante agente, Proyecto proyecto, Tarea tarea) {
+        Long empresaId = contexto.empresaId();
+        Long miembroId = agente.miembro().getMiembroId();
+        String actor = contexto.usuarioUuid();
+        String rama = "andestral/tarea-" + tarea.getTareaId();
+        Entrega nueva = new Entrega();
+        nueva.setProyectoId(proyecto.getProyectoId());
+        nueva.setTareaId(tarea.getTareaId());
+        nueva.setMiembroId(miembroId);
+        nueva.setRama(rama);
+        nueva.setResumen("Trabajando en: " + tarea.getTitulo());
+        Long entregaId = seguimiento.crearEntrega(empresaId, nueva, actor);
+        Entrega entrega = seguimiento.entrega(empresaId, entregaId);
+        seguimiento.cambiarEstadoTarea(empresaId, tarea.getTareaId(), "EnCurso", actor);
+        nota(contexto, tarea.getTareaId(), miembroId, "empezó a trabajar en la rama " + rama);
+        try {
+            Map<String, Object> base = Map.of("proyectoId", proyecto.getProyectoId(), "proyecto", proyecto.getNombre(), "tareaId", tarea.getTareaId(), "rama", rama);
+            ordenes.ejecutar(empresaId, proyecto.getEstacionId(), "preparar", base, 120);
+            String pedido = "Haz esta tarea en el código del proyecto.\nTarea: " + tarea.getTitulo() + "\n" + Texto.limpio(tarea.getDescripcion())
+                    + (tarea.getPasos().isEmpty() ? "" : "\nPasos: " + String.join("; ", tarea.getPasos().stream().map(p -> p.getTexto()).toList()))
+                    + (tarea.getNotas().isEmpty() ? "" : "\nNotas: " + String.join("; ", tarea.getNotas().stream().filter(n -> !Boolean.TRUE.equals(n.getCambio())).map(n -> n.getTexto()).toList()))
+                    + "\nRevisa primero los archivos, haz los cambios y, si puedes, compruébalos. Al terminar resume en pocas frases qué cambiaste y qué quedó sin comprobar.";
+            Cerebro cerebro = abrir(agente, sistema(contexto, agente, proyecto), List.of(new Cerebro.Turno(false, pedido)), herramientasCodigo(), agente.esfuerzo());
+            String resumen = ciclo(cerebro, uso -> ejecutarEnEquipo(contexto, agente, proyecto, tarea, base, uso), parte -> {
+            });
+            Map<String, Object> entregado = ordenes.ejecutar(empresaId, proyecto.getEstacionId(), "entregar", con(base, Map.of("mensaje", tarea.getTitulo())), 120);
+            entrega.setResumen(resumen.isBlank() ? "Cambios para: " + tarea.getTitulo() : resumen);
+            entrega.setArchivos(String.valueOf(entregado.getOrDefault("archivos", "")));
+            entrega.setAgregadas(numero(entregado.get("agregadas")));
+            entrega.setQuitadas(numero(entregado.get("quitadas")));
+            entrega.setDiferencias(String.valueOf(entregado.getOrDefault("diferencias", "")));
+            if (entrega.getArchivos().isBlank()) {
+                entrega.setEstadoEntrega("Devuelta");
+                entrega.setMotivo("No hubo cambios en el código.");
+                nota(contexto, tarea.getTareaId(), miembroId, "terminó sin cambiar archivos: " + entrega.getResumen());
+            } else if (Boolean.FALSE.equals(proyecto.getRevisionObligatoria())) {
+                ordenes.ejecutar(empresaId, proyecto.getEstacionId(), "integrar", base, 120);
+                entrega.setEstadoEntrega("Integrada");
+                seguimiento.cambiarEstadoTarea(empresaId, tarea.getTareaId(), "Hecha", actor);
+                nota(contexto, tarea.getTareaId(), miembroId, "terminó e integró la rama " + rama);
+            } else {
+                entrega.setEstadoEntrega("EnRevision");
+                seguimiento.cambiarEstadoTarea(empresaId, tarea.getTareaId(), "EnRevision", actor);
+                nota(contexto, tarea.getTareaId(), miembroId, "terminó y pidió revisión");
+            }
+        } catch (Exception error) {
+            LOG.warn("La tarea {} no se completó: {}", tarea.getTareaId(), error.getMessage());
+            entrega.setEstadoEntrega("Devuelta");
+            entrega.setMotivo(error.getMessage());
+            nota(contexto, tarea.getTareaId(), miembroId, "no pudo terminar: " + error.getMessage());
+        }
+        seguimiento.actualizarEntrega(empresaId, entrega, actor);
+        registros.anotar(empresaId, agente.miembro().getNombre(), "trabajó en \"" + tarea.getTitulo() + "\"", actor);
+        eventos.cambio(empresaId, "proyectos");
+    }
+
+    private String ciclo(Cerebro cerebro, java.util.function.Function<Cerebro.Uso, Cerebro.Resultado> ejecutor, Consumer<String> fragmento) {
+        StringBuilder ultimo = new StringBuilder();
+        for (int vuelta = 0; vuelta < VUELTAS; vuelta++) {
+            Cerebro.Respuesta respuesta = cerebro.responder(fragmento);
+            if (!respuesta.texto().isBlank()) {
+                ultimo.setLength(0);
+                ultimo.append(respuesta.texto().strip());
+            }
+            if (respuesta.usos().isEmpty()) return ultimo.toString();
+            cerebro.resultados(respuesta.usos().stream().map(ejecutor).toList());
+        }
+        throw new IllegalStateException("El trabajo superó el máximo de pasos permitido.");
+    }
+
+    private Cerebro abrir(Participante agente, String sistema, List<Cerebro.Turno> historial, List<Herramienta> herramientas, String esfuerzo) {
+        return ia.abrir(agente.motor().getCodigo(), new Cerebro.Encargo(agente.clave(), agente.modelo(), esfuerzo, sistema, historial, herramientas));
+    }
+
+    private Participante preparar(Long empresaId, Miembro miembro) {
+        if (miembro == null || miembro.getMotorCodigo() == null) return null;
+        Motor motor = motores.findByCodigo(empresaId, miembro.getMotorCodigo());
+        if (motor == null || !Boolean.TRUE.equals(motor.getConectado())) return null;
+        String clave = motorService.clave(empresaId, motor.getCodigo());
+        if (clave == null) return null;
+        List<String> habilitados = motor.getHabilitados() == null ? List.of() : motor.getHabilitados();
+        String elegido = miembro.getModelo() != null && habilitados.contains(miembro.getModelo()) ? miembro.getModelo()
+                : habilitados.isEmpty() ? miembro.getModelo() : habilitados.get(0);
+        return new Participante(miembro, roles.findById(empresaId, miembro.getRolId()), motor, clave,
+                motorService.identificadorModelo(motor.getCodigo(), elegido));
+    }
+
+    private Participante exigir(Long empresaId, Miembro miembro) {
+        Participante agente = preparar(empresaId, miembro);
+        if (agente == null) throw new IllegalArgumentException("Falta conectar el motor de " + (miembro == null ? "este agente" : miembro.getNombre()) + ". Ve a Motores y pon tu API key.");
+        return agente;
+    }
+
+    private String nombre(Long empresaId, Long miembroId) {
+        Miembro miembro = miembros.findById(empresaId, miembroId);
+        return miembro == null ? "Alguien" : miembro.getNombre();
+    }
+
+    private String sistema(ContextoAutenticacion contexto, Participante agente, Proyecto proyecto) {
+        Miembro m = agente.miembro();
+        StringBuilder texto = new StringBuilder("Eres ").append(m.getNombre()).append(", ")
+                .append(agente.rol() == null ? "agente" : agente.rol().getNombre()).append(" del equipo de ")
+                .append(contexto.nombre()).append(" en Andestral. Trabajas junto a personas y otros agentes. Responde en español.");
+        if (!Texto.limpio(m.getEspecialidad()).isEmpty()) texto.append("\nTu especialidad: ").append(m.getEspecialidad());
+        if (!Texto.limpio(m.getInstrucciones()).isEmpty()) texto.append("\nInstrucciones: ").append(m.getInstrucciones());
+        if (proyecto != null) {
+            texto.append("\nProyecto: ").append(proyecto.getNombre()).append(". Objetivo: ").append(Texto.limpio(proyecto.getObjetivo()));
+            texto.append("\nIntegrantes: ").append(String.join(", ", miembros.findAll(contexto.empresaId()).stream()
+                    .filter(x -> proyecto.getIntegrantes().contains(x.getMiembroId()))
+                    .map(x -> x.getNombre() + " (" + Texto.limpio(x.getEspecialidad()) + ")").toList()));
+            texto.append("\nTareas:");
+            tareas.findAll(contexto.empresaId()).stream().filter(t -> t.getProyectoId().equals(proyecto.getProyectoId()))
+                    .forEach(t -> texto.append("\n#").append(t.getTareaId()).append(' ').append(t.getTitulo()).append(" [").append(t.getEstadoTarea()).append(']'));
+        }
+        texto.append("\nUsa las herramientas solo cuando te pidan actuar. No digas que hiciste algo que la herramienta no confirmó.");
+        return texto.toString();
+    }
+
+    private List<Herramienta> herramientasProyecto() {
+        return List.of(
+                Herramienta.de("crear_tarea", "Crea una tarea en el proyecto y la asigna.", "titulo", "Título corto", "descripcion", "Qué hay que lograr",
+                        "responsable", "Nombre del integrante responsable", "prioridad", "Alta, Media o Baja"),
+                Herramienta.de("mover_tarea", "Cambia el estado de una tarea.", "tarea_id", "Número de la tarea", "estado", "PorHacer, EnCurso, EnRevision o Hecha"),
+                Herramienta.de("anotar", "Deja una nota en una tarea.", "tarea_id", "Número de la tarea", "texto", "La nota"));
+    }
+
+    private List<Herramienta> herramientasCodigo() {
+        return List.of(
+                Herramienta.de("listar_archivos", "Lista los archivos de una carpeta del proyecto.", "ruta", "Carpeta relativa; usa . para la raíz"),
+                Herramienta.de("buscar", "Busca un texto en los archivos del proyecto.", "texto", "Texto a buscar"),
+                Herramienta.de("leer_archivo", "Lee un archivo del proyecto.", "ruta", "Ruta relativa"),
+                Herramienta.de("escribir_archivo", "Crea o reemplaza un archivo completo.", "ruta", "Ruta relativa", "contenido", "Contenido completo"),
+                Herramienta.de("editar_archivo", "Sustituye un fragmento que aparece una sola vez.", "ruta", "Ruta relativa", "buscar", "Fragmento exacto", "poner", "Texto nuevo"),
+                Herramienta.de("ejecutar", "Ejecuta un comando en la carpeta del proyecto, para compilar o probar.", "comando", "El comando"));
+    }
+
+    private Cerebro.Resultado ejecutarEnProyecto(ContextoAutenticacion contexto, Participante agente, Proyecto proyecto, Cerebro.Uso uso, List<Long> creadas) {
+        Long empresaId = contexto.empresaId();
+        Long miembroId = agente.miembro().getMiembroId();
+        try {
+            if (proyecto == null) return error(uso, "No estás en ningún proyecto.");
+            switch (uso.nombre()) {
+                case "crear_tarea" -> {
+                    permitir(contexto, agente, "Crear tareas", "Crear la tarea " + dato(uso, "titulo"));
+                    TareaAgregarParameters p = new TareaAgregarParameters();
+                    p.setProyectoId(proyecto.getProyectoId());
+                    p.setTitulo(dato(uso, "titulo"));
+                    p.setDescripcion(dato(uso, "descripcion"));
+                    p.setPrioridad(dato(uso, "prioridad"));
+                    p.setCreadaPorMiembroId(miembroId);
+                    String responsable = dato(uso, "responsable");
+                    p.setResponsables(miembros.findAll(empresaId).stream().filter(x -> x.getNombre().equalsIgnoreCase(responsable))
+                            .map(Miembro::getMiembroId).limit(1).toList());
+                    predeterminados.completar(empresaId, p);
+                    Long id = tareas.create(empresaId, p, contexto.usuarioUuid());
+                    creadas.add(id);
+                    nota(contexto, id, miembroId, "creó la tarea");
+                    eventos.cambio(empresaId, "proyectos");
+                    return ok(uso, "Tarea #" + id + " creada.");
+                }
+                case "mover_tarea" -> {
+                    Tarea tarea = tarea(empresaId, proyecto, uso);
+                    String estado = dato(uso, "estado");
+                    if (!Set.of("PorHacer", "EnCurso", "EnRevision", "Hecha").contains(estado)) return error(uso, "Estado no válido.");
+                    permitir(contexto, agente, "Hecha".equals(estado) ? "Cerrar tareas" : "Mover de estado", "Mover \"" + tarea.getTitulo() + "\" a " + estado);
+                    seguimiento.cambiarEstadoTarea(empresaId, tarea.getTareaId(), estado, contexto.usuarioUuid());
+                    nota(contexto, tarea.getTareaId(), miembroId, "movió la tarea a " + estado);
+                    eventos.cambio(empresaId, "proyectos");
+                    return ok(uso, "Listo.");
+                }
+                case "anotar" -> {
+                    Tarea tarea = tarea(empresaId, proyecto, uso);
+                    seguimiento.agregarNota(empresaId, tarea.getTareaId(), miembroId, dato(uso, "texto"), false, contexto.usuarioUuid());
+                    eventos.cambio(empresaId, "proyectos");
+                    return ok(uso, "Anotado.");
+                }
+                default -> {
+                    return error(uso, "Herramienta desconocida.");
+                }
+            }
+        } catch (Exception error) {
+            return error(uso, error.getMessage());
+        }
+    }
+
+    private Cerebro.Resultado ejecutarEnEquipo(ContextoAutenticacion contexto, Participante agente, Proyecto proyecto, Tarea tarea, Map<String, Object> base, Cerebro.Uso uso) {
+        try {
+            boolean cambia = uso.nombre().equals("escribir_archivo") || uso.nombre().equals("editar_archivo") || uso.nombre().equals("ejecutar");
+            String accion = uso.nombre().equals("ejecutar") ? "Compilar y probar" : cambia ? "Modificar código" : "Leer el repositorio";
+            if (cambia && agente.soloLee()) return error(uso, "Tu modo actual no permite cambiar nada. Propón el cambio en tu resumen.");
+            String detalle = uso.nombre().equals("ejecutar") ? "Ejecutar: " + dato(uso, "comando") : "Cambiar " + dato(uso, "ruta") + " en \"" + tarea.getTitulo() + "\"";
+            if (cambia && agente.preguntaTodo()) pedir(contexto, agente, detalle, "Tarea: " + tarea.getTitulo());
+            else permitir(contexto, agente, accion, detalle);
+            Map<String, Object> resultado = ordenes.ejecutar(contexto.empresaId(), proyecto.getEstacionId(), uso.nombre(), con(base, uso.datos()), 320);
+            return ok(uso, String.valueOf(resultado.getOrDefault("texto", "Listo.")));
+        } catch (Exception error) {
+            return error(uso, error.getMessage());
+        }
+    }
+
+    private void permitir(ContextoAutenticacion contexto, Participante agente, String accion, String detalle) {
+        String nivel = agente.nivel(accion);
+        if ("Libre".equals(nivel)) return;
+        if (!"Permiso".equals(nivel)) throw new IllegalStateException("Tu rol no permite esto: " + accion + ".");
+        pedir(contexto, agente, detalle, accion);
+    }
+
+    private void pedir(ContextoAutenticacion contexto, Participante agente, String titulo, String motivo) {
+        Long empresaId = contexto.empresaId();
+        String recortado = titulo.length() > 190 ? titulo.substring(0, 190) : titulo;
+        boolean aprobada = autorizaciones.findAll(empresaId).stream().anyMatch(a -> agente.miembro().getMiembroId().equals(a.getMiembroId())
+                && recortado.equals(a.getTitulo()) && "Aprobada".equals(a.getEstadoAutorizacion()));
+        if (aprobada) return;
+        AutorizacionAgregarParameters p = new AutorizacionAgregarParameters();
+        p.setMiembroId(agente.miembro().getMiembroId());
+        p.setTitulo(recortado);
+        p.setMotivo(motivo);
+        p.setUrgente(false);
+        p.setCadena(List.of(agente.miembro().getNombre(), contexto.nombre()));
+        Long id = autorizaciones.create(empresaId, p, contexto.usuarioUuid());
+        eventos.cambio(empresaId, "permisos");
+        long limite = System.currentTimeMillis() + ESPERA_PERMISO_MS;
+        while (System.currentTimeMillis() < limite) {
+            try {
+                Thread.sleep(2000);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Se interrumpió la espera del permiso.");
+            }
+            Autorizacion actual = autorizaciones.findById(empresaId, id);
+            if (actual == null) break;
+            if ("Aprobada".equals(actual.getEstadoAutorizacion())) return;
+            if ("Negada".equals(actual.getEstadoAutorizacion())) throw new IllegalStateException("Te negaron el permiso: " + Texto.limpio(actual.getNota()));
+        }
+        throw new IllegalStateException("Nadie respondió el pedido de permiso todavía.");
+    }
+
+    private Tarea tarea(Long empresaId, Proyecto proyecto, Cerebro.Uso uso) {
+        Tarea tarea = tareas.findById(empresaId, Long.parseLong(dato(uso, "tarea_id").replace("#", "").trim()));
+        if (tarea == null || !tarea.getProyectoId().equals(proyecto.getProyectoId())) throw new IllegalArgumentException("Esa tarea no es de este proyecto.");
+        return tarea;
+    }
+
+    private void nota(ContextoAutenticacion contexto, Long tareaId, Long miembroId, String texto) {
+        seguimiento.agregarNota(contexto.empresaId(), tareaId, miembroId, texto.length() > 1000 ? texto.substring(0, 1000) : texto, true, contexto.usuarioUuid());
+        eventos.cambio(contexto.empresaId(), "proyectos");
+    }
+
+    private static Map<String, Object> con(Map<String, Object> base, Map<String, Object> extra) {
+        java.util.Map<String, Object> junto = new java.util.HashMap<>(base);
+        junto.putAll(extra);
+        return junto;
+    }
+
+    private static int numero(Object valor) {
+        return valor instanceof Number n ? n.intValue() : 0;
+    }
+
+    private static String dato(Cerebro.Uso uso, String campo) {
+        Object valor = uso.datos().get(campo);
+        return valor == null ? "" : String.valueOf(valor);
+    }
+
+    private static Cerebro.Resultado ok(Cerebro.Uso uso, String texto) {
+        return new Cerebro.Resultado(uso.id(), texto, false);
+    }
+
+    private static Cerebro.Resultado error(Cerebro.Uso uso, String texto) {
+        return new Cerebro.Resultado(uso.id(), texto == null ? "No se pudo." : texto, true);
+    }
+}

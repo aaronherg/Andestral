@@ -19,7 +19,10 @@ public class SeguimientoController {
     private final SeguimientoService service;
     private final ContextoAutenticacionService contextoService;
 
-    public SeguimientoController(SeguimientoService service, ContextoAutenticacionService contextoService) {
+    private final com.gooservis.andestral.Services.Agentes.AgenteService agentes;
+
+    public SeguimientoController(SeguimientoService service, ContextoAutenticacionService contextoService, com.gooservis.andestral.Services.Agentes.AgenteService agentes) {
+        this.agentes = agentes;
         this.service = service;
         this.contextoService = contextoService;
     }
@@ -78,7 +81,9 @@ public class SeguimientoController {
     public ResponseEntity<ApiResponse<?>> enviar(@RequestBody(required = false) SeguimientoParameters parametro, HttpServletRequest request) {
         try {
             var contexto = contextoService.resolver(request);
-            return Respuestas.ok(service.enviar(contexto, parametro), "Mensaje enviado");
+            var mensajes = service.enviar(contexto, parametro);
+            agentes.responderProyecto(contexto, parametro.getProyectoId(), parametro.getTexto());
+            return Respuestas.ok(mensajes, "Mensaje enviado");
         } catch (Exception error) {
             return Respuestas.error(error);
         }

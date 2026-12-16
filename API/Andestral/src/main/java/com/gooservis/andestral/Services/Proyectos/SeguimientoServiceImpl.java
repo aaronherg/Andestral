@@ -22,8 +22,13 @@ public class SeguimientoServiceImpl implements SeguimientoService {
     private final TareaDataSet tareas;
     private final Predeterminados predeterminados;
     private final Eventos eventos;
+    private final com.gooservis.andestral.DAO.Proyectos.ProyectoDataSet proyectos;
+    private final com.gooservis.andestral.Services.Conector.OrdenesService ordenes;
 
-    public SeguimientoServiceImpl(SeguimientoDataSet datos, TareaDataSet tareas, Predeterminados predeterminados, Eventos eventos) {
+    public SeguimientoServiceImpl(SeguimientoDataSet datos, TareaDataSet tareas, Predeterminados predeterminados, Eventos eventos,
+            com.gooservis.andestral.DAO.Proyectos.ProyectoDataSet proyectos, com.gooservis.andestral.Services.Conector.OrdenesService ordenes) {
+        this.proyectos = proyectos;
+        this.ordenes = ordenes;
         this.datos = datos;
         this.tareas = tareas;
         this.predeterminados = predeterminados;
@@ -102,6 +107,11 @@ public class SeguimientoServiceImpl implements SeguimientoService {
         boolean integrar = Boolean.TRUE.equals(p.getIntegrar());
         String motivo = Texto.limpio(p.getMotivo());
         if (!integrar && motivo.isEmpty()) throw new IllegalArgumentException("Explica qué hay que cambiar.");
+        if (integrar) {
+            var proyecto = proyectos.findById(contexto.empresaId(), entrega.getProyectoId());
+            ordenes.ejecutar(contexto.empresaId(), proyecto.getEstacionId(), "integrar", java.util.Map.of("proyectoId", proyecto.getProyectoId(),
+                    "proyecto", proyecto.getNombre(), "tareaId", entrega.getTareaId(), "rama", entrega.getRama()), 120);
+        }
         entrega.setEstadoEntrega(integrar ? "Integrada" : "Devuelta");
         entrega.setMotivo(motivo);
         datos.actualizarEntrega(contexto.empresaId(), entrega, contexto.usuarioUuid());

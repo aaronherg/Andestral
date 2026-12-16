@@ -27,6 +27,7 @@ public class Motor extends BaseVersionado {
     private BigDecimal limiteMensual;
     private BigDecimal gastado;
     private Boolean conectado;
+    private List<String> modelosDisponibles;
     private List<String> habilitados;
     private String nombre;
     private String empresa;
