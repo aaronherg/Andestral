@@ -1,5 +1,8 @@
 package com.gooservis.andestral.presentation.navegation
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import com.gooservis.andestral.presentation.screens.customer.envivo.TrabajandoAhora
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import com.gooservis.andestral.data.repository.customer.reuniones.ReunionRepository
@@ -131,6 +134,7 @@ fun NavigationNavHost(navHostController: NavHostController, sesionActiva: Boolea
     ) { grafo(inicio) }
     else grafo(inicio)
 
+        if (seccion != null) TrabajandoAhora(Modifier.align(Alignment.BottomStart).padding(16.dp))
         if (seccion != null) MiniSesion(
             llamada = llamada,
             reunion = reunion,

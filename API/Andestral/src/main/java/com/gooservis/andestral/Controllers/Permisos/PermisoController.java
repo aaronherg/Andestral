@@ -19,7 +19,10 @@ public class PermisoController {
     private final PermisoService service;
     private final ContextoAutenticacionService contextoService;
 
-    public PermisoController(PermisoService service, ContextoAutenticacionService contextoService) {
+    private final com.gooservis.andestral.Services.Agentes.AgenteService agentes;
+
+    public PermisoController(PermisoService service, ContextoAutenticacionService contextoService, com.gooservis.andestral.Services.Agentes.AgenteService agentes) {
+        this.agentes = agentes;
         this.service = service;
         this.contextoService = contextoService;
     }
@@ -27,8 +30,10 @@ public class PermisoController {
     @PutMapping("/autorizaciones/responder")
     public ResponseEntity<ApiResponse<?>> responder(@RequestBody(required = false) RespuestaParameters parametro, HttpServletRequest request) {
         try {
-            var contexto = contextoService.resolver(request);
-            return Respuestas.ok(service.responder(contexto, parametro), "Respuesta anotada");
+            var contextoActual = contextoService.resolver(request);
+            var pedido = service.responder(contextoActual, parametro);
+            agentes.coordinarDeMiembro(contextoActual, pedido.getMiembroId());
+            return Respuestas.ok(pedido, "Respuesta registrada");
         } catch (Exception error) {
             return Respuestas.error(error);
         }

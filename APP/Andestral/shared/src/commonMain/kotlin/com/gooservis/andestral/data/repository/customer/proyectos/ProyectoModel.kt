@@ -47,5 +47,6 @@ data class Proyecto(
     val inicio: String,
     val entrega: String,
     val mensajes: List<Mensaje> = emptyList(),
-    val autonomo: Boolean = true
+    val autonomo: Boolean = true,
+    val actividad: List<String> = emptyList()
 )

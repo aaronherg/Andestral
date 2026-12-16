@@ -23,6 +23,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 @Serializable
+private data class ActividadDto(val proyectoId: Int = 0, val nombre: String = "", val haciendo: String = "")
+
+@Serializable
 private data class PasoDto(val pasoId: Int = 0, val texto: String = "", val hecho: Boolean = false)
 
 @Serializable
@@ -68,6 +71,7 @@ class ProyectoRepositoryImpl(private val conexion: Conexion) : ProyectoRepositor
     }
 
     private suspend fun refrescar() {
+        val actividad = conexion.lista<ActividadDto>("$SEGUIMIENTO/actividad").orEmpty()
         conexion.lista<ProyectoDto>("$PROYECTOS/getAll")?.let { lista ->
             originales = lista.associateBy { it.proyectoId }
             _proyectos.value = lista.sortedBy { it.proyectoId }.map { dto ->
@@ -82,7 +86,8 @@ class ProyectoRepositoryImpl(private val conexion: Conexion) : ProyectoRepositor
                     mensajes.map { m ->
                         Mensaje(m.miembroId ?: LIDER, m.texto, cuandoTexto(m.fechaCreacion), m.tareas.split(",", "\n").mapNotNull { it.trim().toIntOrNull() })
                     },
-                    dto.autonomo
+                    dto.autonomo,
+                    actividad.filter { it.proyectoId == dto.proyectoId }.map { "${it.nombre}: ${it.haciendo}" }
                 )
             }
         }

@@ -2,6 +2,8 @@ package com.gooservis.andestral.data.repository.customer.autorizaciones
 
 import com.gooservis.andestral.data.repository.general.conexion.Conexion
 import com.gooservis.andestral.data.repository.general.conexion.cuandoTexto
+import com.gooservis.andestral.presentation.component.NotificationType
+import com.gooservis.andestral.presentation.component.Notificacion
 import io.ktor.http.HttpMethod
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +34,7 @@ class AutorizacionRepositoryImpl(private val conexion: Conexion) : AutorizacionR
     private val _bitacora = MutableStateFlow<List<Registro>>(emptyList())
     override val autorizaciones = _autorizaciones.asStateFlow()
     override val bitacora = _bitacora.asStateFlow()
+    private var vistos = emptySet<Int>()
 
     init {
         conexion.observar(setOf(MODULO, "comunicaciones"), ::refrescar) {
@@ -42,6 +45,9 @@ class AutorizacionRepositoryImpl(private val conexion: Conexion) : AutorizacionR
 
     private suspend fun refrescar() {
         conexion.lista<AutorizacionDto>("/api/permisos/autorizaciones/getAll")?.let { lista ->
+            val nuevos = lista.filter { it.estadoAutorizacion == "Pendiente" && it.autorizacionId !in vistos }
+            nuevos.forEach { Notificacion("Te piden permiso", "${it.titulo}. Respóndelo en Permisos.", NotificationType.Advertencia) }
+            vistos = vistos + nuevos.map { it.autorizacionId }
             _autorizaciones.value = lista.sortedByDescending { it.autorizacionId }.map {
                 Autorizacion(
                     it.autorizacionId,

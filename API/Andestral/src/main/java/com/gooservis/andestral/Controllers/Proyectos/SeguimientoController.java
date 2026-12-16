@@ -27,6 +27,15 @@ public class SeguimientoController {
         this.contextoService = contextoService;
     }
 
+    @PostMapping("/actividad")
+    public ResponseEntity<ApiResponse<?>> actividad(HttpServletRequest request) {
+        try {
+            return Respuestas.ok(agentes.actividad(contextoService.resolver(request)), "Actividad obtenida");
+        } catch (Exception error) {
+            return Respuestas.error(error);
+        }
+    }
+
     @PutMapping("/estado")
     public ResponseEntity<ApiResponse<?>> estado(@RequestBody(required = false) SeguimientoParameters parametro, HttpServletRequest request) {
         try {
