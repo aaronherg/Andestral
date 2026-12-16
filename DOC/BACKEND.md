@@ -6,7 +6,11 @@
 - **sAndestral** (`APP/sAndestral`): programa del equipo donde los agentes trabajan.
 
 ## Cómo piensan los agentes
-En Motores se pone la API key de Anthropic u OpenAI. Se guarda cifrada y el servidor es quien llama al modelo. Lo que cada agente puede hacer sale de su rol (No / Permiso / Libre) y de su modo.
+En Motores se elige una de dos formas:
+- **Mi plan, en un equipo:** sAndestral usa Claude Code o Codex de ese equipo, con la sesión ya iniciada (Claude Pro o ChatGPT). Sin costo de API; consume los límites del plan y es para uso personal.
+- **API key:** el servidor llama a Anthropic u OpenAI. Se guarda cifrada y se cobra por uso.
+
+Lo que cada agente puede hacer sale de su rol (No / Permiso / Libre) y de su modo. Con plan, las tareas usan el programa del equipo donde está el proyecto.
 
 ## Trabajo en el código
 1. Estaciones → Agregar equipo genera un código.
