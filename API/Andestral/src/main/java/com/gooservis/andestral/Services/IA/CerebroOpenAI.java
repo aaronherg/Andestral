@@ -43,14 +43,16 @@ public class CerebroOpenAI implements Cerebro {
         if (encargo.modelo().startsWith("gpt-5") || encargo.modelo().startsWith("gpt-6") || encargo.modelo().startsWith("o")) {
             cuerpo.put("reasoning", Map.of("effort", "xhigh".equals(encargo.esfuerzo()) || "max".equals(encargo.esfuerzo()) ? "high" : encargo.esfuerzo()));
         }
-        if (!encargo.herramientas().isEmpty()) {
-            cuerpo.put("tools", encargo.herramientas().stream().map(h -> {
+        if (!encargo.herramientas().isEmpty() || encargo.web()) {
+            List<Object> herramientas = new ArrayList<>(encargo.herramientas().stream().map(h -> {
                 Map<String, Object> campos = new LinkedHashMap<>();
                 h.campos().forEach((nombre, detalle) -> campos.put(nombre, Map.of("type", "string", "description", detalle)));
                 return Map.of("type", "function", "name", h.nombre(), "description", h.descripcion(),
                         "parameters", Map.of("type", "object", "properties", campos, "required", h.requeridos(), "additionalProperties", false),
                         "strict", true);
             }).toList());
+            if (encargo.web()) herramientas.add(Map.of("type", "web_search"));
+            cuerpo.put("tools", herramientas);
         }
         StringBuilder texto = new StringBuilder();
         List<Uso> usos = new ArrayList<>();
@@ -93,7 +95,7 @@ public class CerebroOpenAI implements Cerebro {
             throw new IllegalStateException("Se interrumpió la consulta a OpenAI.", error);
         }
         entrada.clear();
-        return new Respuesta(texto.toString(), usos);
+        return new Respuesta(texto.toString(), usos, 0, false);
     }
 
     @Override

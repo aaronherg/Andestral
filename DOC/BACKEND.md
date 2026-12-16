@@ -24,4 +24,4 @@ Los comandos (compilar, probar) vienen apagados en sAndestral y corren con el us
 - Reconocimiento en el equipo: Android nativo; escritorio Vosk en español (descarga 39 MB la primera vez).
 
 ## Variables del .env
-`MAIL_*` (sin ellas los códigos salen en el log), `LUMINIS_*`, `AZURE_SPEECH_*`, `ANDESTRAL_DATOS_DEMO`.
+`MAIL_*` y `EMAILSEND_*` (plantillas en `resources/plantillas-correo`; sin correo los códigos salen en el log), `LUMINIS_*`, `AZURE_SPEECH_*`, `ANDESTRAL_DATOS_DEMO`.

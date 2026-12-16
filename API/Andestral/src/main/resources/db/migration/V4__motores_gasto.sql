@@ -1,0 +1,1 @@
+ALTER TABLE Motores ADD COLUMN gastoDesde DATETIME NULL;

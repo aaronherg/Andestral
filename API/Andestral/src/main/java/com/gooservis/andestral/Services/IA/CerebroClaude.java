@@ -14,6 +14,7 @@ import com.anthropic.models.messages.RawMessageStreamEvent;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.Tool;
 import com.anthropic.models.messages.ToolResultBlockParam;
+import com.anthropic.models.messages.WebSearchTool20260318;
 import com.anthropic.models.models.ModelInfo;
 import com.anthropic.models.models.ModelListParams;
 import java.util.ArrayList;
@@ -23,10 +24,12 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 public class CerebroClaude implements Cerebro {
+    private final String modelo;
     private final AnthropicClient cliente;
     private final MessageCreateParams.Builder peticion;
 
     public CerebroClaude(Encargo encargo) {
+        modelo = encargo.modelo();
         cliente = AnthropicOkHttpClient.builder().apiKey(encargo.clave()).build();
         peticion = MessageCreateParams.builder()
                 .model(encargo.modelo())
@@ -41,6 +44,7 @@ public class CerebroClaude implements Cerebro {
             if (turno.delAgente()) peticion.addAssistantMessage(turno.texto());
             else peticion.addUserMessage(turno.texto());
         }
+        if (encargo.web()) peticion.addTool(WebSearchTool20260318.builder().maxUses(5L).build());
         for (Herramienta herramienta : encargo.herramientas()) {
             Map<String, Object> campos = new LinkedHashMap<>();
             herramienta.campos().forEach((nombre, detalle) -> campos.put(nombre, Map.of("type", "string", "description", detalle)));
@@ -79,7 +83,16 @@ public class CerebroClaude implements Cerebro {
         if (!usos.isEmpty() && mensaje.stopReason().map(StopReason.MAX_TOKENS::equals).orElse(false)) {
             throw new IllegalStateException("La respuesta del modelo quedó incompleta.");
         }
-        return new Respuesta(texto.toString(), usos);
+        boolean pausa = mensaje.stopReason().map(StopReason.PAUSE_TURN::equals).orElse(false);
+        return new Respuesta(texto.toString(), usos, costo(mensaje), pausa);
+    }
+
+    private double costo(Message mensaje) {
+        double entrada = modelo.contains("haiku") ? 0.10 : modelo.contains("sonnet") ? 2 : modelo.contains("fable") ? 8 : 4;
+        double salida = modelo.contains("haiku") ? 0.50 : modelo.contains("sonnet") ? 10 : modelo.contains("fable") ? 40 : 20;
+        var uso = mensaje.usage();
+        long leidos = uso.inputTokens() + uso.cacheCreationInputTokens().orElse(0L) + uso.cacheReadInputTokens().orElse(0L);
+        return (leidos * entrada + uso.outputTokens() * salida) / 1_000_000d;
     }
 
     @Override

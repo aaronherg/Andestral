@@ -4,6 +4,7 @@ import com.gooservis.andestral.Componentes.Eventos;
 import com.gooservis.andestral.Componentes.Predeterminados;
 import com.gooservis.andestral.Componentes.Texto;
 import com.gooservis.andestral.DAO.Equipo.MiembroDataSet;
+import com.gooservis.andestral.DAO.Equipo.ReglaDataSet;
 import com.gooservis.andestral.DAO.Equipo.RolDataSet;
 import com.gooservis.andestral.DAO.Motores.MotorDataSet;
 import com.gooservis.andestral.DAO.Permisos.AutorizacionDataSet;
@@ -25,7 +26,9 @@ import com.gooservis.andestral.Services.IA.Cerebro;
 import com.gooservis.andestral.Services.IA.Herramienta;
 import com.gooservis.andestral.Services.IA.ProveedorIA;
 import com.gooservis.andestral.Services.Motores.MotorService;
+import com.gooservis.andestral.Services.Notificaciones.NotificacionService;
 import jakarta.annotation.PreDestroy;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -57,13 +60,17 @@ public class AgenteServiceImpl implements AgenteService {
     private final OrdenesService ordenes;
     private final ProveedorIA ia;
     private final Eventos eventos;
+    private final ReglaDataSet reglas;
+    private final NotificacionService notificaciones;
     private final ExecutorService trabajos = Executors.newCachedThreadPool();
     private final Set<String> ocupados = ConcurrentHashMap.newKeySet();
 
     public AgenteServiceImpl(MiembroDataSet miembros, RolDataSet roles, MotorDataSet motores, MotorService motorService,
                              ProyectoDataSet proyectos, TareaDataSet tareas, SeguimientoDataSet seguimiento,
                              AutorizacionDataSet autorizaciones, RegistroDataSet registros, Predeterminados predeterminados,
-                             OrdenesService ordenes, ProveedorIA ia, Eventos eventos) {
+                             OrdenesService ordenes, ProveedorIA ia, Eventos eventos, ReglaDataSet reglas, NotificacionService notificaciones) {
+        this.notificaciones = notificaciones;
+        this.reglas = reglas;
         this.miembros = miembros;
         this.roles = roles;
         this.motores = motores;
@@ -122,7 +129,7 @@ public class AgenteServiceImpl implements AgenteService {
             });
             while (!historial.isEmpty() && historial.get(0).delAgente()) historial.remove(0);
             Cerebro cerebro = abrir(agente, sistema(contexto, agente, proyecto), historial, herramientasProyecto(), agente.esfuerzo());
-            respuesta = ciclo(cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), parte -> {
+            respuesta = ciclo(empresaId, agente, cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), parte -> {
             });
         } catch (Exception error) {
             LOG.warn("El agente no pudo responder: {}", error.getMessage());
@@ -147,7 +154,7 @@ public class AgenteServiceImpl implements AgenteService {
         while (!turnos.isEmpty() && turnos.get(0).delAgente()) turnos.remove(0);
         Cerebro cerebro = abrir(agente, sistema, turnos, proyecto == null ? List.of() : herramientasProyecto(), "low");
         List<Long> creadas = new ArrayList<>();
-        ciclo(cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), fragmento);
+        ciclo(contexto.empresaId(), agente, cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), fragmento);
     }
 
     @Override
@@ -196,7 +203,7 @@ public class AgenteServiceImpl implements AgenteService {
                     + (tarea.getNotas().isEmpty() ? "" : "\nNotas: " + String.join("; ", tarea.getNotas().stream().filter(n -> !Boolean.TRUE.equals(n.getCambio())).map(n -> n.getTexto()).toList()))
                     + "\nRevisa primero los archivos, haz los cambios y, si puedes, compruébalos. Al terminar resume en pocas frases qué cambiaste y qué quedó sin comprobar.";
             Cerebro cerebro = abrir(agente, sistema(contexto, agente, proyecto), List.of(new Cerebro.Turno(false, pedido)), herramientasCodigo(), agente.esfuerzo());
-            String resumen = ciclo(cerebro, uso -> ejecutarEnEquipo(contexto, agente, proyecto, tarea, base, uso), parte -> {
+            String resumen = ciclo(empresaId, agente, cerebro, uso -> ejecutarEnEquipo(contexto, agente, proyecto, tarea, base, uso), parte -> {
             });
             Map<String, Object> entregado = ordenes.ejecutar(empresaId, proyecto.getEstacionId(), "entregar", con(base, Map.of("mensaje", tarea.getTitulo())), 120);
             entrega.setResumen(resumen.isBlank() ? "Cambios para: " + tarea.getTitulo() : resumen);
@@ -217,6 +224,7 @@ public class AgenteServiceImpl implements AgenteService {
                 entrega.setEstadoEntrega("EnRevision");
                 seguimiento.cambiarEstadoTarea(empresaId, tarea.getTareaId(), "EnRevision", actor);
                 nota(contexto, tarea.getTareaId(), miembroId, "terminó y pidió revisión");
+                notificaciones.avisar(contexto, "Entregas para revisar", agente.miembro().getNombre() + " entregó su trabajo", "La tarea \"" + tarea.getTitulo() + "\" espera tu revisión.", entrega.getResumen());
             }
         } catch (Exception error) {
             LOG.warn("La tarea {} no se completó: {}", tarea.getTareaId(), error.getMessage());
@@ -229,7 +237,8 @@ public class AgenteServiceImpl implements AgenteService {
         eventos.cambio(empresaId, "proyectos");
     }
 
-    private String ciclo(Cerebro cerebro, java.util.function.Function<Cerebro.Uso, Cerebro.Resultado> ejecutor, Consumer<String> fragmento) {
+    private String ciclo(Long empresaId, Participante agente, Cerebro cerebro, java.util.function.Function<Cerebro.Uso, Cerebro.Resultado> ejecutor, Consumer<String> fragmento) {
+        double gastado = 0;
         StringBuilder ultimo = new StringBuilder();
         for (int vuelta = 0; vuelta < VUELTAS; vuelta++) {
             Cerebro.Respuesta respuesta = cerebro.responder(fragmento);
@@ -237,14 +246,21 @@ public class AgenteServiceImpl implements AgenteService {
                 ultimo.setLength(0);
                 ultimo.append(respuesta.texto().strip());
             }
+            if (respuesta.costo() > 0) motores.sumarGasto(empresaId, agente.motor().getCodigo(), BigDecimal.valueOf(respuesta.costo()));
+            gastado += respuesta.costo();
+            if (respuesta.pausa()) continue;
             if (respuesta.usos().isEmpty()) return ultimo.toString();
+            BigDecimal tope = agente.miembro().getLimiteTarea();
+            if (tope != null && tope.signum() > 0 && gastado >= tope.doubleValue()) {
+                throw new IllegalStateException("Llegó a su límite de gasto por tarea (US$ " + tope.toPlainString() + ").");
+            }
             cerebro.resultados(respuesta.usos().stream().map(ejecutor).toList());
         }
         throw new IllegalStateException("El trabajo superó el máximo de pasos permitido.");
     }
 
     private Cerebro abrir(Participante agente, String sistema, List<Cerebro.Turno> historial, List<Herramienta> herramientas, String esfuerzo) {
-        return ia.abrir(agente.motor().getCodigo(), new Cerebro.Encargo(agente.clave(), agente.modelo(), esfuerzo, sistema, historial, herramientas));
+        return ia.abrir(agente.motor().getCodigo(), new Cerebro.Encargo(agente.clave(), agente.modelo(), esfuerzo, sistema, historial, herramientas, Boolean.TRUE.equals(agente.miembro().getBusquedaWeb())));
     }
 
     private Participante preparar(Long empresaId, Miembro miembro) {
@@ -262,6 +278,10 @@ public class AgenteServiceImpl implements AgenteService {
 
     private Participante exigir(Long empresaId, Miembro miembro) {
         Participante agente = preparar(empresaId, miembro);
+        if (agente != null && agente.motor().getLimiteMensual() != null && agente.motor().getLimiteMensual().signum() > 0
+                && agente.motor().getGastado() != null && agente.motor().getGastado().compareTo(agente.motor().getLimiteMensual()) >= 0) {
+            throw new IllegalArgumentException("El motor llegó a su límite de gasto. Súbelo en Motores.");
+        }
         if (agente == null) throw new IllegalArgumentException("Falta conectar el motor de " + (miembro == null ? "este agente" : miembro.getNombre()) + ". Ve a Motores y pon tu API key.");
         return agente;
     }
@@ -286,6 +306,11 @@ public class AgenteServiceImpl implements AgenteService {
             texto.append("\nTareas:");
             tareas.findAll(contexto.empresaId()).stream().filter(t -> t.getProyectoId().equals(proyecto.getProyectoId()))
                     .forEach(t -> texto.append("\n#").append(t.getTareaId()).append(' ').append(t.getTitulo()).append(" [").append(t.getEstadoTarea()).append(']'));
+        }
+        var activas = reglas.findAll(contexto.empresaId()).stream().filter(r -> Boolean.TRUE.equals(r.getActiva())).toList();
+        if (!activas.isEmpty()) {
+            texto.append("\nReglas del equipo que debes respetar:");
+            activas.forEach(r -> texto.append("\n- ").append(r.getTitulo()).append(": ").append(Texto.limpio(r.getDetalle())));
         }
         texto.append("\nUsa las herramientas solo cuando te pidan actuar. No digas que hiciste algo que la herramienta no confirmó.");
         return texto.toString();
@@ -394,6 +419,7 @@ public class AgenteServiceImpl implements AgenteService {
         p.setCadena(List.of(agente.miembro().getNombre(), contexto.nombre()));
         Long id = autorizaciones.create(empresaId, p, contexto.usuarioUuid());
         eventos.cambio(empresaId, "permisos");
+        notificaciones.avisar(contexto, "Pedidos de permiso", agente.miembro().getNombre() + " espera tu permiso", "Entra en Permisos para aprobar o negar.", recortado + "\n" + motivo);
         long limite = System.currentTimeMillis() + ESPERA_PERMISO_MS;
         while (System.currentTimeMillis() < limite) {
             try {

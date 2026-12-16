@@ -194,6 +194,7 @@ class CUSReunionSalaViewModel(
         val proyecto = proyectoRepository.proyectos.value.firstOrNull { id in it.integrantes } ?: proyectoRepository.proyectos.value.firstOrNull() ?: return
         viewModelScope.launch { proyectoRepository.crearTarea(Tarea(0, proyecto.id, tema, "Encargada en la reunión \"${s.reunion?.titulo}\"", responsables = listOf(id))) }
         _uiState.update { it.copy(acuerdos = it.acuerdos + "${miembro.nombre}: $tema") }
+        s.reunion?.let { reunionRepository.acordar(it.id, tema, id) }
         cambiar(id) { it.copy(reaccion = Icono.Check) }
         Notificacion("Tarea creada", "${miembro.nombre} en ${proyecto.nombre}", NotificationType.Exitoso)
     }
@@ -243,7 +244,9 @@ class CUSReunionSalaViewModel(
     }
 
     fun anotar(texto: String) {
-        if (texto.isNotBlank()) _uiState.update { it.copy(acuerdos = it.acuerdos + texto.trim()) }
+        if (texto.isBlank()) return
+        _uiState.update { it.copy(acuerdos = it.acuerdos + texto.trim()) }
+        _uiState.value.reunion?.let { reunionRepository.acordar(it.id, texto.trim()) }
     }
 
     fun siguienteTema() = _uiState.update { it.copy(tema = (it.tema + 1) % (it.reunion?.temas?.size ?: 1).coerceAtLeast(1)) }

@@ -68,6 +68,14 @@ class ReunionRepositoryImpl(private val conexion: Conexion) : ReunionRepository 
         }, MODULO)
     }
 
+    override fun acordar(id: Int, texto: String, miembroId: Int) {
+        conexion.enviar(HttpMethod.Post, "$REUNIONES/acuerdos", buildJsonObject {
+            put("reunionId", id)
+            put("texto", texto)
+            if (miembroId > 0) put("miembroId", miembroId)
+        }, MODULO)
+    }
+
     override fun cerrar(id: Int) {
         _reuniones.update { lista -> lista.map { if (it.id == id) it.copy(pasada = true) else it } }
         conexion.enviar(HttpMethod.Put, "$REUNIONES/cerrar", buildJsonObject { put("reunionId", id) }, MODULO)

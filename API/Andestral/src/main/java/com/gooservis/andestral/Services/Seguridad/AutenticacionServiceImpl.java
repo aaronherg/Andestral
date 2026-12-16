@@ -9,6 +9,7 @@ import com.gooservis.andestral.Models.Seguridad.Usuario;
 import com.gooservis.andestral.Parameters.Seguridad.AutenticacionParameters;
 import com.gooservis.andestral.Parameters.Seguridad.CuentaParameters;
 import com.gooservis.andestral.Security.ContextoAutenticacion;
+import com.gooservis.andestral.Componentes.Correo.PlantillaCorreo;
 import com.gooservis.andestral.Security.JwtService;
 import com.gooservis.andestral.Services.General.EmpresaInicialService;
 import java.security.SecureRandom;
@@ -71,6 +72,7 @@ public class AutenticacionServiceImpl implements AutenticacionService {
         p.setTelefono(Texto.limpio(p.getTelefono()));
         Long usuarioId = datos.crearUsuario(empresaId, p, cifrado.encode(p.getContrasena()), uuid);
         inicial.preparar(empresaId, uuid);
+        correo.avisar(p.getCorreo(), "Te damos la bienvenida", PlantillaCorreo.bienvenida(p.getNombres()));
         return abrirSesion(datos.porId(usuarioId), p, "Contraseña y código", null);
     }
 
@@ -141,6 +143,8 @@ public class AutenticacionServiceImpl implements AutenticacionService {
         if (usuario == null) throw new IllegalArgumentException("El usuario no está activo");
         datos.actualizarClave(usuario.getUsuarioId(), cifrado.encode(p.getNuevaContrasena()));
         datos.cerrarTodas(usuario.getUsuarioId());
+        correo.avisar(usuario.getCorreo(), "Tu contraseña cambió", PlantillaCorreo.aviso("Seguridad", "Tu contraseña cambió",
+                "Restableciste la contraseña de tu cuenta y cerramos todas las sesiones.", "Si no fuiste tú, vuelve a recuperarla cuanto antes."));
     }
 
     @Override
@@ -180,6 +184,8 @@ public class AutenticacionServiceImpl implements AutenticacionService {
         validarClave(p.getNuevaContrasena());
         datos.actualizarClave(usuario.getUsuarioId(), cifrado.encode(p.getNuevaContrasena()));
         datos.cerrarOtras(usuario.getUsuarioId(), contexto.tokenJti());
+        correo.avisar(usuario.getCorreo(), "Tu contraseña cambió", PlantillaCorreo.aviso("Seguridad", "Tu contraseña cambió",
+                "La contraseña de tu cuenta se actualizó y cerramos las demás sesiones.", "Si no fuiste tú, recupera tu cuenta desde el inicio de sesión."));
     }
 
     @Override

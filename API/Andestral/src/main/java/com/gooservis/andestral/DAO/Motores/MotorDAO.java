@@ -65,6 +65,6 @@ public class MotorDAO implements MotorDataSet {
 
     @Override
     public void sumarGasto(Long empresaId, String codigo, BigDecimal costo) {
-        jdbc.update("UPDATE Motores SET gastado=gastado+? WHERE empresaId=? AND codigo=?", costo, empresaId, codigo);
+        jdbc.update("UPDATE Motores SET gastado=IF(DATE_FORMAT(IFNULL(gastoDesde, NOW()),'%Y-%m')=DATE_FORMAT(NOW(),'%Y-%m'), gastado, 0)+?, gastoDesde=NOW() WHERE empresaId=? AND codigo=?", costo, empresaId, codigo);
     }
 }

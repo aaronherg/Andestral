@@ -9,7 +9,7 @@ public interface Cerebro {
     record Turno(boolean delAgente, String texto) {
     }
 
-    record Encargo(String clave, String modelo, String esfuerzo, String sistema, List<Turno> historial, List<Herramienta> herramientas) {
+    record Encargo(String clave, String modelo, String esfuerzo, String sistema, List<Turno> historial, List<Herramienta> herramientas, boolean web) {
     }
 
     record Uso(String id, String nombre, Map<String, Object> datos) {
@@ -18,7 +18,7 @@ public interface Cerebro {
     record Resultado(String id, String contenido, boolean error) {
     }
 
-    record Respuesta(String texto, List<Uso> usos) {
+    record Respuesta(String texto, List<Uso> usos, double costo, boolean pausa) {
     }
 
     Respuesta responder(Consumer<String> fragmento);
