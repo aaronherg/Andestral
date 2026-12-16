@@ -23,13 +23,13 @@ const val HISTORIAL = "Historial de llamadas"
 
 data class CUSComunicacionUiState(
     val cargando: Boolean = true,
-    val pestana: String = OPERATIVO,
     val dia: LocalDate? = null,
     val abierta: Int = -1,
     val filtro: Filtro = Filtro(),
     val llamadas: List<Llamada> = emptyList(),
     val reuniones: List<Reunion> = emptyList(),
-    val miembros: List<Miembro> = emptyList()
+    val miembros: List<Miembro> = emptyList(),
+    val pestana: String = OPERATIVO
 )
 
 class CUSComunicacionViewModel(
