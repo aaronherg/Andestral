@@ -1,0 +1,179 @@
+package com.gooservis.sandestral;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+public class Motor {
+    public record Proyecto(String id, String nombre) {
+    }
+
+    private final Configuracion configuracion;
+    private final ClienteApi api;
+    private final Ejecutor ejecutor;
+    private final LinkedBlockingQueue<Boolean> avisos = new LinkedBlockingQueue<>();
+    private final HttpClient cliente = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+    private volatile WebSocket socket;
+    private volatile String estado = "Sin vincular";
+    private volatile List<Proyecto> proyectos = List.of();
+    private volatile Consumer<String> bitacora = texto -> {
+    };
+    private volatile Runnable cambio = () -> {
+    };
+
+    public Motor(Configuracion configuracion, ClienteApi api) {
+        this.configuracion = configuracion;
+        this.api = api;
+        this.ejecutor = new Ejecutor(configuracion);
+    }
+
+    public void escuchar(Consumer<String> nuevaBitacora, Runnable nuevoCambio) {
+        bitacora = nuevaBitacora;
+        cambio = nuevoCambio;
+    }
+
+    public String estado() {
+        return estado;
+    }
+
+    public List<Proyecto> proyectos() {
+        return proyectos;
+    }
+
+    public void iniciar() {
+        Thread hilo = new Thread(this::ciclo, "sandestral");
+        hilo.setDaemon(true);
+        hilo.start();
+    }
+
+    public void despertar() {
+        avisos.offer(true);
+    }
+
+    private void ciclo() {
+        long proximosProyectos = 0;
+        long proximoSocket = 0;
+        while (true) {
+            try {
+                if (!configuracion.vinculado()) {
+                    cambiar("Sin vincular", List.of());
+                    cerrarSocket();
+                    avisos.poll(2, TimeUnit.SECONDS);
+                    continue;
+                }
+                long ahora = System.currentTimeMillis();
+                if (socket == null && ahora >= proximoSocket) {
+                    proximoSocket = ahora + 30_000;
+                    conectarSocket();
+                }
+                JsonNode ordenes = api.enviar("ordenes", Map.of());
+                if (ahora >= proximosProyectos) {
+                    proximosProyectos = ahora + 10_000;
+                    List<Proyecto> lista = new ArrayList<>();
+                    api.enviar("proyectos", Map.of()).forEach(p -> lista.add(new Proyecto(p.path("proyectoId").asText(), p.path("nombre").asText())));
+                    cambiar("Conectado", lista);
+                } else {
+                    cambiar("Conectado", proyectos);
+                }
+                for (JsonNode orden : ordenes) atender(orden);
+                avisos.poll(socket == null ? 2 : 12, TimeUnit.SECONDS);
+                avisos.clear();
+            } catch (ClienteApi.NoVinculado error) {
+                configuracion.datos().token = "";
+                configuracion.guardar();
+                bitacora.accept(error.getMessage());
+            } catch (InterruptedException error) {
+                return;
+            } catch (Exception error) {
+                cambiar("Sin conexión con el servidor", proyectos);
+                cerrarSocket();
+                try {
+                    avisos.poll(5, TimeUnit.SECONDS);
+                } catch (InterruptedException interrumpido) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private void atender(JsonNode orden) throws IOException, InterruptedException {
+        String id = orden.path("ordenId").asText();
+        String tipo = orden.path("tipo").asText();
+        JsonNode datos = orden.path("datos");
+        String detalle = datos.path("ruta").asText(datos.path("comando").asText(datos.path("rama").asText()));
+        bitacora.accept(tipo.replace('_', ' ') + " · " + detalle);
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        respuesta.put("ordenId", id);
+        try {
+            respuesta.put("datos", ejecutor.ejecutar(tipo, datos));
+            respuesta.put("correcto", true);
+        } catch (IOException | RuntimeException error) {
+            respuesta.put("datos", Map.of("error", String.valueOf(error.getMessage())));
+            respuesta.put("correcto", false);
+            bitacora.accept("No se pudo: " + error.getMessage());
+        }
+        api.enviar("resultado", respuesta);
+    }
+
+    private void cambiar(String nuevo, List<Proyecto> lista) {
+        if (nuevo.equals(estado) && lista.equals(proyectos)) return;
+        estado = nuevo;
+        proyectos = lista;
+        cambio.run();
+    }
+
+    private void cerrarSocket() {
+        WebSocket actual = socket;
+        socket = null;
+        if (actual != null) actual.abort();
+    }
+
+    private void conectarSocket() {
+        try {
+            JsonNode credencial = api.enviar("credencial", Map.of());
+            if (!credencial.path("disponible").asBoolean()) return;
+            URI destino = URI.create(credencial.path("url").asText() + "?apikey=" + codificar(credencial.path("apikey").asText())
+                    + "&usuario=" + codificar(credencial.path("usuario").asText()));
+            socket = cliente.newWebSocketBuilder().buildAsync(destino, new WebSocket.Listener() {
+                @Override
+                public CompletionStage<?> onText(WebSocket origen, CharSequence datos, boolean ultimo) {
+                    if (datos.toString().contains("\"message\"")) despertar();
+                    origen.request(1);
+                    return null;
+                }
+
+                @Override
+                public CompletionStage<?> onClose(WebSocket origen, int codigo, String razon) {
+                    socket = null;
+                    return null;
+                }
+
+                @Override
+                public void onError(WebSocket origen, Throwable error) {
+                    socket = null;
+                }
+            }).get(8, TimeUnit.SECONDS);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+        } catch (Exception error) {
+            socket = null;
+        }
+    }
+
+    private static String codificar(String valor) {
+        return URLEncoder.encode(valor, StandardCharsets.UTF_8);
+    }
+}

@@ -108,7 +108,7 @@ fun LoginScreen(
 }
 
 @Composable
-private fun LoginPresentacion(modifier: Modifier) {
+internal fun LoginPresentacion(modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Titulo("Tu equipo,\nsiempre en la mesa.", tamano = 38)
         Texto("Habla, reúne y autoriza a tus agentes de IA como a cualquier compañero.", tamano = 18, color = lapiz.suave)
