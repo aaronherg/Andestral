@@ -46,5 +46,6 @@ data class Proyecto(
     val integrantes: List<Int>,
     val inicio: String,
     val entrega: String,
-    val mensajes: List<Mensaje> = emptyList()
+    val mensajes: List<Mensaje> = emptyList(),
+    val autonomo: Boolean = true
 )

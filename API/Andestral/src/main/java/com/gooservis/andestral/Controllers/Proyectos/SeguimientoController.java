@@ -31,7 +31,9 @@ public class SeguimientoController {
     public ResponseEntity<ApiResponse<?>> estado(@RequestBody(required = false) SeguimientoParameters parametro, HttpServletRequest request) {
         try {
             var contexto = contextoService.resolver(request);
-            return Respuestas.ok(service.cambiarEstado(contexto, parametro), "Estado actualizado");
+            var tarea = service.cambiarEstado(contexto, parametro);
+            agentes.coordinar(contexto, tarea.getProyectoId());
+            return Respuestas.ok(tarea, "Estado actualizado");
         } catch (Exception error) {
             return Respuestas.error(error);
         }
@@ -103,7 +105,9 @@ public class SeguimientoController {
     public ResponseEntity<ApiResponse<?>> resolver(@RequestBody(required = false) SeguimientoParameters parametro, HttpServletRequest request) {
         try {
             var contexto = contextoService.resolver(request);
-            return Respuestas.ok(service.resolver(contexto, parametro), "Entrega resuelta");
+            var entrega = service.resolver(contexto, parametro);
+            agentes.coordinar(contexto, entrega.getProyectoId());
+            return Respuestas.ok(entrega, "Entrega resuelta");
         } catch (Exception error) {
             return Respuestas.error(error);
         }

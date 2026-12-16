@@ -1,5 +1,6 @@
 package com.gooservis.andestral.presentation.screens.customer.proyectos.detalle
 
+import com.gooservis.andestral.presentation.component.Ajuste
 import com.gooservis.andestral.data.repository.customer.proyectos.LIDER
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,6 +52,7 @@ fun CUSProyectoDetalleScreen(proyectoId: Int, onRetroceder: () -> Unit, onTarea:
                 Avatares(state.miembros.filter { it.id in p.integrantes }, 8)
             }
         }
+        Ajuste("El equipo trabaja solo", "El Project Manager reparte y los demás avanzan sin esperarte. Consume tu plan o tu API.", p.autonomo, viewModel::autonomo)
         Pestanas(listOf("Tablero", "Conversación", "Trabajo", "Equipo", "Bitácora"), state.pestana, viewModel::pestana)
         when (state.pestana) {
             "Tablero" -> Tablero(state, p, viewModel, onTarea)

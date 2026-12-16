@@ -14,5 +14,6 @@ public class ProyectoAgregarParameters {
     private LocalDate fechaEntrega;
     private Long estacionId;
     private Boolean revisionObligatoria;
+    private Boolean autonomo;
     private List<Long> integrantes;
 }

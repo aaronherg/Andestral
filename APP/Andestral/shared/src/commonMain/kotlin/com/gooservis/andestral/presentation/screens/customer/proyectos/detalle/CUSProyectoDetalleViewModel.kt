@@ -65,6 +65,11 @@ class CUSProyectoDetalleViewModel(
 
     fun mover(tarea: Tarea, estado: EstadoTarea) = proyectoRepository.guardarTarea(tarea.conEstado(estado, LIDER))
 
+    fun autonomo(activo: Boolean) {
+        val p = uiState.value.proyecto ?: return
+        proyectoRepository.guardarProyecto(p.copy(autonomo = activo))
+    }
+
     fun alternarIntegrante(miembroId: Int) {
         val p = uiState.value.proyecto ?: return
         val lista = if (miembroId in p.integrantes) p.integrantes - miembroId else p.integrantes + miembroId

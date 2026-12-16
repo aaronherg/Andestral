@@ -42,8 +42,8 @@ public class ProyectoDAO implements ProyectoDataSet {
 
     @Override
     public Long create(Long empresaId, ProyectoAgregarParameters p, String actor) {
-        String sql = "INSERT INTO Proyectos (proyectoUuid, empresaId, nombre, objetivo, fechaInicio, fechaEntrega, estacionId, revisionObligatoria, usuarioCreacionUuid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        Object[] valores = {UUID.randomUUID().toString(), empresaId, p.getNombre(), p.getObjetivo(), p.getFechaInicio(), p.getFechaEntrega(), p.getEstacionId(), p.getRevisionObligatoria(), actor};
+        String sql = "INSERT INTO Proyectos (proyectoUuid, empresaId, nombre, objetivo, fechaInicio, fechaEntrega, estacionId, revisionObligatoria, autonomo, usuarioCreacionUuid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        Object[] valores = {UUID.randomUUID().toString(), empresaId, p.getNombre(), p.getObjetivo(), p.getFechaInicio(), p.getFechaEntrega(), p.getEstacionId(), p.getRevisionObligatoria(), p.getAutonomo(), actor};
         GeneratedKeyHolder llave = new GeneratedKeyHolder();
         jdbc.update(conexion -> {
             PreparedStatement ps = conexion.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
@@ -57,8 +57,8 @@ public class ProyectoDAO implements ProyectoDataSet {
 
     @Override
     public void update(Long empresaId, Long id, ProyectoAgregarParameters p, String actor) {
-        jdbc.update("UPDATE Proyectos SET nombre=?, objetivo=?, fechaInicio=?, fechaEntrega=?, estacionId=?, revisionObligatoria=?, fechaModificacion=NOW(3), fechaVersion=NOW(3), version=version+1, usuarioModificacionUuid=? WHERE proyectoId=? AND empresaId=? AND estado<>'Eliminado'",
-                p.getNombre(), p.getObjetivo(), p.getFechaInicio(), p.getFechaEntrega(), p.getEstacionId(), p.getRevisionObligatoria(), actor, id, empresaId);
+        jdbc.update("UPDATE Proyectos SET nombre=?, objetivo=?, fechaInicio=?, fechaEntrega=?, estacionId=?, revisionObligatoria=?, autonomo=?, fechaModificacion=NOW(3), fechaVersion=NOW(3), version=version+1, usuarioModificacionUuid=? WHERE proyectoId=? AND empresaId=? AND estado<>'Eliminado'",
+                p.getNombre(), p.getObjetivo(), p.getFechaInicio(), p.getFechaEntrega(), p.getEstacionId(), p.getRevisionObligatoria(), p.getAutonomo(), actor, id, empresaId);
         relaciones(id, p);
     }
 

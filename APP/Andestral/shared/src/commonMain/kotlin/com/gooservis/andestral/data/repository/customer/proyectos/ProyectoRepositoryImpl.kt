@@ -81,7 +81,8 @@ class ProyectoRepositoryImpl(private val conexion: Conexion) : ProyectoRepositor
                     diaTexto(dto.fechaEntrega).ifBlank { "Sin fecha" },
                     mensajes.map { m ->
                         Mensaje(m.miembroId ?: LIDER, m.texto, cuandoTexto(m.fechaCreacion), m.tareas.split(",", "\n").mapNotNull { it.trim().toIntOrNull() })
-                    }
+                    },
+                    dto.autonomo
                 )
             }
         }
@@ -136,6 +137,7 @@ class ProyectoRepositoryImpl(private val conexion: Conexion) : ProyectoRepositor
             nombre = proyecto.nombre,
             objetivo = proyecto.objetivo,
             integrantes = proyecto.integrantes,
+            autonomo = proyecto.autonomo,
             fechaInicio = fechaServidor(proyecto.inicio) ?: original.fechaInicio,
             fechaEntrega = fechaServidor(proyecto.entrega)
         )

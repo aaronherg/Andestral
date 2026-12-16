@@ -19,7 +19,10 @@ public class ComunicacionController {
     private final ComunicacionService service;
     private final ContextoAutenticacionService contextoService;
 
-    public ComunicacionController(ComunicacionService service, ContextoAutenticacionService contextoService) {
+    private final com.gooservis.andestral.Services.Agentes.AgenteService agentes;
+
+    public ComunicacionController(ComunicacionService service, ContextoAutenticacionService contextoService, com.gooservis.andestral.Services.Agentes.AgenteService agentes) {
+        this.agentes = agentes;
         this.service = service;
         this.contextoService = contextoService;
     }
@@ -68,6 +71,7 @@ public class ComunicacionController {
     public ResponseEntity<ApiResponse<?>> registrarLlamada(@RequestBody(required = false) com.gooservis.andestral.Parameters.Comunicaciones.LlamadaParameters parametro, HttpServletRequest request) {
         try {
             service.registrarLlamada(contextoService.resolver(request), parametro);
+            agentes.coordinarDeMiembro(contextoService.resolver(request), parametro.getMiembroId());
             return Respuestas.creado(true, "Llamada registrada");
         } catch (Exception error) {
             return Respuestas.error(error);

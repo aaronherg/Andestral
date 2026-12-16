@@ -44,6 +44,7 @@ public class Predeterminados {
             if (p.getEstacionId() != null) exigir("estacion", p.getEstacionId(), empresaId);
             if (p.getRevisionObligatoria() == null) p.setRevisionObligatoria(false);
             if (p.getFechaInicio() == null) p.setFechaInicio(LocalDate.now());
+            if (p.getAutonomo() == null) p.setAutonomo(true);
             exigirTodos(p.getIntegrantes(), empresaId);
         } else if (parametro instanceof TareaAgregarParameters p) {
             exigir("proyecto", p.getProyectoId(), empresaId);

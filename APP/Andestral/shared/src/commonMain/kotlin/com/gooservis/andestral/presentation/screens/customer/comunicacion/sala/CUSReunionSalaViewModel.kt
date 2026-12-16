@@ -59,6 +59,8 @@ data class CUSReunionSalaUiState(
     val vistaOrador: Boolean = false
 )
 
+private const val TURNOS_ENTRE_ELLOS = 8
+
 class CUSReunionSalaViewModel(
     private val reunionRepository: ReunionRepository,
     private val equipoRepository: EquipoRepository,
@@ -71,6 +73,8 @@ class CUSReunionSalaViewModel(
     private val conversador = Conversador(vozRepository)
     private val pendientes = ArrayDeque<Pair<Int, String>>()
     private var respuesta: Job? = null
+    private var cadena = 0
+    private var pasos = 0
     private var escucha: Job? = null
 
     private fun participante(m: Miembro) = Participante(
@@ -97,6 +101,11 @@ class CUSReunionSalaViewModel(
                 .catch { error -> Notificacion("Micrófono", error.message.orEmpty(), NotificationType.Advertencia) }
                 .collect(::oir)
         }
+        cadena = 0
+        pasos = 0
+        val abre = _uiState.value.participantes.filter { it.miembro.agente && !it.silenciado }
+            .let { lista -> lista.firstOrNull { it.rol.contains("Manager", true) } ?: lista.firstOrNull() }
+        if (abre != null) pedir(abre.miembro.id, "Abre la reunión en una o dos frases y dale la palabra por su nombre a quien deba empezar.")
     }
 
     private fun oir(dicho: Dicho) {
@@ -136,7 +145,9 @@ class CUSReunionSalaViewModel(
                 participantes = it.participantes.map { p -> if (p.miembro.id == id) p.copy(manoLevantada = false, intervenciones = p.intervenciones + 1) else p }
             )
         }
-        val contexto = "Estás en la reunión \"${s.reunion?.titulo}\". Tema actual: ${s.reunion?.temas?.getOrNull(s.tema).orEmpty()}. "
+        val presentes = s.participantes.filter { it.miembro.id != id }.joinToString { "${it.miembro.nombre} (${it.rol})" }
+        val contexto = "Estás en la reunión \"${s.reunion?.titulo}\". Tema actual: ${s.reunion?.temas?.getOrNull(s.tema).orEmpty()}. " +
+            "Contigo están: $presentes y el líder. Habla como en una mesa de trabajo: breve, sin presentarte cada vez, y si necesitas algo de un compañero pregúntale por su nombre. "
         respuesta = viewModelScope.launch {
             var primera = true
             val fallo = conversador.hablar(id, contexto + pedido, historial, { true }) { frase ->
@@ -148,9 +159,12 @@ class CUSReunionSalaViewModel(
                     it.copy(fraseActual = frase, intervenciones = lista)
                 }
             }
+            val dicho = _uiState.value.intervenciones.lastOrNull { it.autor == quien.miembro.nombre }?.texto.orEmpty()
             _uiState.update { it.copy(hablaId = null, fraseActual = "") }
+            if (primera) pasos++ else pasos = 0
             if (fallo.isNotEmpty()) Notificacion("No pudo responder", fallo, NotificationType.Advertencia)
             respuesta = null
+            if (fallo.isEmpty()) seguirConversacion(quien.miembro.nombre, if (primera) "" else dicho)
             siguiente()
         }
     }
@@ -235,12 +249,48 @@ class CUSReunionSalaViewModel(
     fun enviar(texto: String) {
         if (texto.isBlank()) return
         val s = _uiState.value
-        val nombrado = s.participantes.firstOrNull { texto.contains(it.miembro.nombre, true) && it.miembro.agente }
-        val responde = nombrado ?: s.participantes.firstOrNull { it.miembro.agente && !it.silenciado && it.miembro.palabra == EstadoPalabra.Libre }
+        val dicho = sencillo(texto)
+        val agentes = s.participantes.filter { it.miembro.agente && !it.silenciado }
+        val ultimo = s.intervenciones.lastOrNull { it.delAgente }?.autor
+        val porTurno = agentes.sortedWith(compareBy({ it.miembro.nombre == ultimo }, { it.intervenciones }))
+        val nombrados = agentes.filter { nombra(dicho, it.miembro.nombre) }.sortedBy { dicho.indexOf(sencillo(it.miembro.nombre).take(4)) }
+        val atodos = Regex("\\b(todos|todas|ustedes|demas|cada uno|los otros|equipo)\\b").containsMatchIn(dicho)
+        val libres = porTurno.filter { it.miembro.palabra == EstadoPalabra.Libre }
         interrumpir()
         pendientes.clear()
+        cadena = 0
+        pasos = 0
         _uiState.update { it.copy(intervenciones = it.intervenciones + Intervencion("Tú", texto.trim(), false), todosCallados = false) }
-        if (responde != null) pedir(responde.miembro.id, texto.trim())
+        when {
+            nombrados.isNotEmpty() -> nombrados.forEach { pedir(it.miembro.id, texto.trim()) }
+            atodos -> porTurno.forEach { pedir(it.miembro.id, texto.trim() + " (Responde desde tu rol, sin repetir lo que ya dijeron.)") }
+            else -> libres.firstOrNull()?.let { pedir(it.miembro.id, texto.trim()) }
+        }
+    }
+
+    private fun sencillo(texto: String) = texto.lowercase()
+        .replace('á', 'a').replace('é', 'e').replace('í', 'i').replace('ó', 'o').replace('ú', 'u')
+
+    private fun nombra(dicho: String, nombre: String): Boolean {
+        val corto = sencillo(nombre).substringBefore(' ')
+        return dicho.split(Regex("[^a-z0-9ñ]+")).any { it == corto || (corto.length >= 5 && it.length >= 4 && corto.startsWith(it.take(4))) }
+    }
+
+    private fun seguirConversacion(quien: String, texto: String) {
+        if (pendientes.isNotEmpty() || cadena >= TURNOS_ENTRE_ELLOS || pasos >= 2) return
+        val s = _uiState.value
+        if (s.todosCallados) return
+        val otros = s.participantes.filter { it.miembro.agente && !it.silenciado && it.miembro.nombre != quien }
+        val aludido = if (texto.isEmpty()) null else otros.firstOrNull { nombra(sencillo(texto), it.miembro.nombre) }
+        val siguiente = aludido ?: if (s.porTurnos) null
+        else otros.filter { it.miembro.palabra == EstadoPalabra.Libre }.minByOrNull { it.intervenciones }
+        if (siguiente == null) return
+        cadena++
+        pedir(
+            siguiente.miembro.id,
+            if (aludido != null) "$quien te acaba de hablar. Contéstale directamente y, si hace falta, pregunta o propón algo."
+            else "Continúa la conversación con tus compañeros: responde a $quien por su nombre, suma, discrepa o propón el siguiente paso. No repitas. Si de verdad no queda nada que aportar, responde solo: PASO."
+        )
     }
 
     fun anotar(texto: String) {

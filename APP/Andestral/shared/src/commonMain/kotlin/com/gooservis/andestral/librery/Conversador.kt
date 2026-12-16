@@ -25,7 +25,7 @@ class Conversador(private val voz: VozRepository) {
         try {
             voz.conversar(miembroId, texto, historial).collect { trozo ->
                 if (trozo.error.isNotEmpty()) fallo = trozo.error
-                else {
+                else if (trozo.texto.trim().trimEnd('.', '!').uppercase() != "PASO") {
                     dichoPorAgente = (dichoPorAgente + palabras(trozo.texto)).takeLast(120)
                     frase(trozo.texto)
                     if (trozo.audio.isNotEmpty()) audios.send(trozo.audio)

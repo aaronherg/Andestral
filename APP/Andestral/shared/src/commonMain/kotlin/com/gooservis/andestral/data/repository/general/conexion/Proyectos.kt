@@ -16,6 +16,7 @@ data class ProyectoDto(
     val fechaEntrega: String? = null,
     val estacionId: Int? = null,
     val revisionObligatoria: Boolean = false,
+    val autonomo: Boolean = true,
     val integrantes: List<Int> = emptyList()
 )
 
@@ -27,5 +28,6 @@ fun ProyectoDto.cuerpo(): JsonObject = buildJsonObject {
     fechaEntrega?.let { put("fechaEntrega", it) }
     estacionId?.let { put("estacionId", it) }
     put("revisionObligatoria", revisionObligatoria)
+    put("autonomo", autonomo)
     put("integrantes", JsonArray(integrantes.map { JsonPrimitive(it) }))
 }

@@ -55,7 +55,9 @@ public class TareaController {
     public ResponseEntity<ApiResponse<?>> add(@RequestBody(required = false) TareaAgregarParameters parametro, HttpServletRequest request) {
         try {
             var contexto = contextoService.resolver(request);
-            return Respuestas.creado(service.crear(contexto, parametro), "Registro creado");
+            var tarea = service.crear(contexto, parametro);
+            agentes.coordinar(contexto, tarea.getProyectoId());
+            return Respuestas.creado(tarea, "Registro creado");
         } catch (Exception error) {
             return Respuestas.error(error);
         }
