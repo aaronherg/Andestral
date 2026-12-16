@@ -56,9 +56,16 @@ private class ProcVentana(
             if (msg == WM_ERASEBKGND) {
                 if (NativoWindows.pintarFondo(hWnd, Pointer(wParam))) return 1L
             }
-            if ((msg == WM_SIZE || msg == WM_WINDOWPOSCHANGED) && esRaiz) {
+            if (esRaiz && (msg == WM_SIZE || msg == WM_WINDOWPOSCHANGED || msg == WM_EXITSIZEMOVE)) {
                 val resultado = NativoWindows.llamarPrevio(previo, hWnd, msg, wParam, lParam)
-                NativoWindows.redondear(hWnd)
+                when (msg) {
+                    WM_WINDOWPOSCHANGED -> {
+                        val pos = Pointer(lParam)
+                        if ((pos.getInt(32) and 0x0001) == 0) NativoWindows.redondear(hWnd, pos.getInt(24), pos.getInt(28))
+                    }
+                    WM_SIZE -> if (wParam != 1L) NativoWindows.redondear(hWnd, (lParam and 0xFFFF).toInt(), ((lParam shr 16) and 0xFFFF).toInt())
+                    else -> NativoWindows.redondear(hWnd)
+                }
                 return resultado
             }
             if (msg == WM_NCHITTEST) {
@@ -83,6 +90,7 @@ private class ProcVentana(
 
 private const val WM_ERASEBKGND = 0x0014
 private const val WM_SIZE = 0x0005
+private const val WM_EXITSIZEMOVE = 0x0232
 private const val WM_WINDOWPOSCHANGED = 0x0047
 private const val WM_GETMINMAXINFO = 0x0024
 private const val WM_NCCALCSIZE = 0x0083
@@ -181,7 +189,7 @@ object NativoWindows {
         return true
     }
 
-    internal fun redondear(hWnd: Pointer) {
+    internal fun redondear(hWnd: Pointer, anchoNuevo: Int = -1, altoNuevo: Int = -1) {
         val u = user32 ?: return
         val g = gdi ?: return
         if (!regionManual) return
@@ -189,10 +197,15 @@ object NativoWindows {
             u.SetWindowRgn(hWnd, null, true)
             return
         }
-        val buffer = Memory(16)
-        if (!u.GetWindowRect(hWnd, buffer)) return
-        val ancho = buffer.getInt(8) - buffer.getInt(0)
-        val alto = buffer.getInt(12) - buffer.getInt(4)
+        var ancho = anchoNuevo
+        var alto = altoNuevo
+        if (ancho <= 0 || alto <= 0) {
+            val buffer = Memory(16)
+            if (!u.GetWindowRect(hWnd, buffer)) return
+            ancho = buffer.getInt(8) - buffer.getInt(0)
+            alto = buffer.getInt(12) - buffer.getInt(4)
+        }
+        if (ancho <= 0 || alto <= 0) return
         val radio = 12 * u.GetDpiForWindow(hWnd).coerceAtLeast(96) / 96
         u.SetWindowRgn(hWnd, g.CreateRoundRectRgn(0, 0, ancho + 1, alto + 1, radio * 2, radio * 2), true)
     }
