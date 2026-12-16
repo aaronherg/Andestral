@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 public class VozParameters {
     private Long miembroId;
     private String texto;
+    private String voz;
     private List<Turno> historial;
 
     @Data

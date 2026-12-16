@@ -34,8 +34,8 @@ public class MiembroDAO implements MiembroDataSet {
 
     @Override
     public Long create(Long empresaId, MiembroAgregarParameters p, String actor) {
-        String sql = "INSERT INTO Miembros (miembroUuid, empresaId, nombre, agente, rolId, especialidad, motorCodigo, modelo, modo, esfuerzo, instrucciones, busquedaWeb, limiteTarea, palabra, conectado, usuarioCreacionUuid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        Object[] valores = {UUID.randomUUID().toString(), empresaId, p.getNombre(), p.getAgente(), p.getRolId(), p.getEspecialidad(), p.getMotorCodigo(), p.getModelo(), p.getModo(), p.getEsfuerzo(), p.getInstrucciones(), p.getBusquedaWeb(), p.getLimiteTarea(), p.getPalabra(), p.getConectado(), actor};
+        String sql = "INSERT INTO Miembros (miembroUuid, empresaId, nombre, agente, rolId, especialidad, motorCodigo, modelo, modo, esfuerzo, instrucciones, busquedaWeb, limiteTarea, palabra, conectado, voz, usuarioCreacionUuid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        Object[] valores = {UUID.randomUUID().toString(), empresaId, p.getNombre(), p.getAgente(), p.getRolId(), p.getEspecialidad(), p.getMotorCodigo(), p.getModelo(), p.getModo(), p.getEsfuerzo(), p.getInstrucciones(), p.getBusquedaWeb(), p.getLimiteTarea(), p.getPalabra(), p.getConectado(), p.getVoz(), actor};
         GeneratedKeyHolder llave = new GeneratedKeyHolder();
         jdbc.update(conexion -> {
             PreparedStatement ps = conexion.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
@@ -48,8 +48,13 @@ public class MiembroDAO implements MiembroDataSet {
 
     @Override
     public void update(Long empresaId, Long id, MiembroAgregarParameters p, String actor) {
-        jdbc.update("UPDATE Miembros SET nombre=?, agente=?, rolId=?, especialidad=?, motorCodigo=?, modelo=?, modo=?, esfuerzo=?, instrucciones=?, busquedaWeb=?, limiteTarea=?, palabra=?, conectado=?, fechaModificacion=NOW(3), fechaVersion=NOW(3), version=version+1, usuarioModificacionUuid=? WHERE miembroId=? AND empresaId=? AND estado<>'Eliminado'",
-                p.getNombre(), p.getAgente(), p.getRolId(), p.getEspecialidad(), p.getMotorCodigo(), p.getModelo(), p.getModo(), p.getEsfuerzo(), p.getInstrucciones(), p.getBusquedaWeb(), p.getLimiteTarea(), p.getPalabra(), p.getConectado(), actor, id, empresaId);
+        jdbc.update("UPDATE Miembros SET nombre=?, agente=?, rolId=?, especialidad=?, motorCodigo=?, modelo=?, modo=?, esfuerzo=?, instrucciones=?, busquedaWeb=?, limiteTarea=?, palabra=?, conectado=?, voz=?, fechaModificacion=NOW(3), fechaVersion=NOW(3), version=version+1, usuarioModificacionUuid=? WHERE miembroId=? AND empresaId=? AND estado<>'Eliminado'",
+                p.getNombre(), p.getAgente(), p.getRolId(), p.getEspecialidad(), p.getMotorCodigo(), p.getModelo(), p.getModo(), p.getEsfuerzo(), p.getInstrucciones(), p.getBusquedaWeb(), p.getLimiteTarea(), p.getPalabra(), p.getConectado(), p.getVoz(), actor, id, empresaId);
+    }
+
+    @Override
+    public void guardarVoz(Long empresaId, Long id, String voz) {
+        jdbc.update("UPDATE Miembros SET voz=? WHERE miembroId=? AND empresaId=?", voz, id, empresaId);
     }
 
     @Override

@@ -49,6 +49,7 @@ fun CUSMiembroModal(miembro: Miembro?, roles: List<Rol>, motores: List<Motor>, o
     var web by remember { mutableStateOf(base.busquedaWeb) }
     var limite by remember { mutableStateOf(base.limiteTarea) }
     var palabra by remember { mutableStateOf(base.palabra) }
+    var voz by remember { mutableStateOf(base.voz) }
     val agente = tipo == "Agente"
     val motor = motores.firstOrNull { it.id == motorId }
     val completo = nombre.isNotBlank() && rol.isNotBlank() && (!agente || (motor != null && modelo in motor.habilitados && modo.isNotBlank() && esfuerzo.isNotBlank()))
@@ -58,6 +59,7 @@ fun CUSMiembroModal(miembro: Miembro?, roles: List<Rol>, motores: List<Motor>, o
         Select(rol, { rol = it }, "Rol", roles.map { it.id.toString() to it.nombre })
         Input(especialidad, { especialidad = it }, "Especialidad")
         if (agente) {
+            SelectorVoz(base.id, nombre, voz) { voz = it }
             Titulo("Motor", tamano = 17)
             val disponibles = motores.filter { it.conectado }
             if (disponibles.isEmpty()) Texto("No hay motores conectados. Configúralos en el menú Motores.", color = lapiz.rojo)
@@ -103,7 +105,8 @@ fun CUSMiembroModal(miembro: Miembro?, roles: List<Rol>, motores: List<Motor>, o
                     nombre = nombre.trim(), agente = agente, rolId = rol.toInt(), especialidad = especialidad.trim(), palabra = palabra,
                     motorId = if (agente) motorId else "", motor = if (agente) modelo else "", modo = if (agente) modo else "",
                     esfuerzo = if (agente) esfuerzo else "", instrucciones = if (agente) instrucciones.trim() else "",
-                    busquedaWeb = agente && web, limiteTarea = if (agente) limite else ""
+                    busquedaWeb = agente && web, limiteTarea = if (agente) limite else "",
+                    voz = if (agente) voz else ""
                 )
             )
             onCerrar()

@@ -19,5 +19,6 @@ public class MiembroAgregarParameters {
     private Boolean busquedaWeb;
     private BigDecimal limiteTarea;
     private String palabra;
+    private String voz;
     private Boolean conectado;
 }

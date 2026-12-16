@@ -1,0 +1,152 @@
+[
+ {
+  "id": "en-US-AvaMultilingualNeural",
+  "nombre": "Ava",
+  "genero": "Mujer",
+  "acento": "Multilingüe"
+ },
+ {
+  "id": "en-US-AndrewMultilingualNeural",
+  "nombre": "Andrew",
+  "genero": "Hombre",
+  "acento": "Multilingüe"
+ },
+ {
+  "id": "es-DO-RamonaNeural",
+  "nombre": "Ramona",
+  "genero": "Mujer",
+  "acento": "Dominicana"
+ },
+ {
+  "id": "es-DO-EmilioNeural",
+  "nombre": "Emilio",
+  "genero": "Hombre",
+  "acento": "Dominicano"
+ },
+ {
+  "id": "es-MX-DaliaNeural",
+  "nombre": "Dalia",
+  "genero": "Mujer",
+  "acento": "Mexicana"
+ },
+ {
+  "id": "es-MX-JorgeNeural",
+  "nombre": "Jorge",
+  "genero": "Hombre",
+  "acento": "Mexicano"
+ },
+ {
+  "id": "es-CO-SalomeNeural",
+  "nombre": "Salomé",
+  "genero": "Mujer",
+  "acento": "Colombiana"
+ },
+ {
+  "id": "es-CO-GonzaloNeural",
+  "nombre": "Gonzalo",
+  "genero": "Hombre",
+  "acento": "Colombiano"
+ },
+ {
+  "id": "en-US-EmmaMultilingualNeural",
+  "nombre": "Emma",
+  "genero": "Mujer",
+  "acento": "Multilingüe"
+ },
+ {
+  "id": "en-US-BrianMultilingualNeural",
+  "nombre": "Brian",
+  "genero": "Hombre",
+  "acento": "Multilingüe"
+ },
+ {
+  "id": "es-ES-ElviraNeural",
+  "nombre": "Elvira",
+  "genero": "Mujer",
+  "acento": "Española"
+ },
+ {
+  "id": "es-ES-AlvaroNeural",
+  "nombre": "Álvaro",
+  "genero": "Hombre",
+  "acento": "Español"
+ },
+ {
+  "id": "es-US-PalomaNeural",
+  "nombre": "Paloma",
+  "genero": "Mujer",
+  "acento": "Latina de EE. UU."
+ },
+ {
+  "id": "es-US-AlonsoNeural",
+  "nombre": "Alonso",
+  "genero": "Hombre",
+  "acento": "Latino de EE. UU."
+ },
+ {
+  "id": "es-AR-ElenaNeural",
+  "nombre": "Elena",
+  "genero": "Mujer",
+  "acento": "Argentina"
+ },
+ {
+  "id": "es-AR-TomasNeural",
+  "nombre": "Tomás",
+  "genero": "Hombre",
+  "acento": "Argentino"
+ },
+ {
+  "id": "es-VE-PaolaNeural",
+  "nombre": "Paola",
+  "genero": "Mujer",
+  "acento": "Venezolana"
+ },
+ {
+  "id": "es-VE-SebastianNeural",
+  "nombre": "Sebastián",
+  "genero": "Hombre",
+  "acento": "Venezolano"
+ },
+ {
+  "id": "es-PR-KarinaNeural",
+  "nombre": "Karina",
+  "genero": "Mujer",
+  "acento": "Puertorriqueña"
+ },
+ {
+  "id": "es-PR-VictorNeural",
+  "nombre": "Víctor",
+  "genero": "Hombre",
+  "acento": "Puertorriqueño"
+ },
+ {
+  "id": "es-CL-CatalinaNeural",
+  "nombre": "Catalina",
+  "genero": "Mujer",
+  "acento": "Chilena"
+ },
+ {
+  "id": "es-CL-LorenzoNeural",
+  "nombre": "Lorenzo",
+  "genero": "Hombre",
+  "acento": "Chileno"
+ },
+ {
+  "id": "es-PE-CamilaNeural",
+  "nombre": "Camila",
+  "genero": "Mujer",
+  "acento": "Peruana"
+ },
+ {
+  "id": "es-PE-AlexNeural",
+  "nombre": "Alex",
+  "genero": "Hombre",
+  "acento": "Peruano"
+ },
+ {
+  "id": "en-AU-WilliamMultilingualNeural",
+  "nombre": "William",
+  "genero": "Hombre",
+  "acento": "Multilingüe"
+ }
+]

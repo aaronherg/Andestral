@@ -2,6 +2,9 @@ package com.gooservis.andestral.Controllers.Voz;
 
 import com.gooservis.andestral.Componentes.Respuestas;
 import com.gooservis.andestral.Componentes.Texto;
+import com.gooservis.andestral.Componentes.Voces;
+import com.gooservis.andestral.Models.Equipo.Miembro;
+import com.gooservis.andestral.Services.Equipo.MiembroService;
 import com.gooservis.andestral.Parameters.Voz.VozParameters;
 import com.gooservis.andestral.Security.ContextoAutenticacion;
 import com.gooservis.andestral.Services.Agentes.AgenteService;
@@ -41,10 +44,14 @@ public class VozController {
 
     private final VozService voz;
     private final AgenteService agentes;
+    private final MiembroService miembros;
+    private final Voces voces;
     private final ContextoAutenticacionService contextoService;
     private final ExecutorService hilos = Executors.newCachedThreadPool();
 
-    public VozController(VozService voz, AgenteService agentes, ContextoAutenticacionService contextoService) {
+    public VozController(VozService voz, AgenteService agentes, ContextoAutenticacionService contextoService, MiembroService miembros, Voces voces) {
+        this.miembros = miembros;
+        this.voces = voces;
         this.voz = voz;
         this.agentes = agentes;
         this.contextoService = contextoService;
@@ -61,7 +68,8 @@ public class VozController {
             contextoService.resolver(request);
             String texto = parametro == null ? "" : Texto.limpio(parametro.getTexto());
             if (texto.isEmpty() || texto.length() > 2000) throw new IllegalArgumentException("Escribe un texto para leer.");
-            return Respuestas.ok(Base64.getEncoder().encodeToString(voz.sintetizar(texto)), "Voz generada");
+            String elegida = voces.existe(parametro.getVoz()) ? parametro.getVoz() : null;
+            return Respuestas.ok(Base64.getEncoder().encodeToString(voz.sintetizar(texto, elegida)), "Voz generada");
         } catch (Exception error) {
             return Respuestas.error(error);
         }
@@ -81,7 +89,9 @@ public class VozController {
                         .forEach(t -> historial.add(new Cerebro.Turno(Boolean.TRUE.equals(t.getDelAgente()), t.getTexto())));
             }
             historial.add(new Cerebro.Turno(false, parametro.getTexto().trim()));
-            StreamingResponseBody cuerpo = salida -> transmitir(salida, contexto, parametro.getMiembroId(), historial);
+            Miembro miembro = miembros.obtener(contexto, parametro.getMiembroId());
+            String suya = miembro.getVoz();
+            StreamingResponseBody cuerpo = salida -> transmitir(salida, contexto, parametro.getMiembroId(), historial, suya);
             return ResponseEntity.ok().header("Content-Type", "application/x-ndjson; charset=utf-8").body(cuerpo);
         } catch (Exception error) {
             String mensaje = error.getMessage() == null ? "Solicitud no válida" : error.getMessage();
@@ -91,7 +101,7 @@ public class VozController {
         }
     }
 
-    private void transmitir(OutputStream salida, ContextoAutenticacion contexto, Long miembroId, List<Cerebro.Turno> historial) throws IOException {
+    private void transmitir(OutputStream salida, ContextoAutenticacion contexto, Long miembroId, List<Cerebro.Turno> historial, String suya) throws IOException {
         LinkedBlockingQueue<CompletableFuture<Frase>> cola = new LinkedBlockingQueue<>();
         CompletableFuture<Frase> fin = CompletableFuture.completedFuture(null);
         String[] fallo = new String[1];
@@ -103,11 +113,11 @@ public class VozController {
                     pendiente.append(parte);
                     int corte;
                     while ((corte = corte(pendiente)) > 0) {
-                        encolar(cola, pendiente.substring(0, corte));
+                        encolar(cola, pendiente.substring(0, corte), suya);
                         pendiente.delete(0, corte);
                     }
                 });
-                encolar(cola, pendiente.toString());
+                encolar(cola, pendiente.toString(), suya);
             } catch (Exception error) {
                 fallo[0] = error.getMessage();
             } finally {
@@ -134,12 +144,12 @@ public class VozController {
         }
     }
 
-    private void encolar(LinkedBlockingQueue<CompletableFuture<Frase>> cola, String texto) {
+    private void encolar(LinkedBlockingQueue<CompletableFuture<Frase>> cola, String texto, String suya) {
         String frase = texto.strip();
         if (frase.isEmpty()) return;
         cola.add(CompletableFuture.supplyAsync(() -> {
             try {
-                return new Frase(frase, voz.sintetizar(frase));
+                return new Frase(frase, voz.sintetizar(frase, suya));
             } catch (Exception error) {
                 return new Frase(frase, new byte[0]);
             }

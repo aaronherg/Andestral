@@ -26,7 +26,8 @@ private data class MiembroDto(
     val busquedaWeb: Boolean = false,
     val limiteTarea: Double? = null,
     val palabra: String = "Libre",
-    val conectado: Boolean = true
+    val conectado: Boolean = true,
+    val voz: String = ""
 )
 
 @Serializable
@@ -97,7 +98,8 @@ class EquipoRepositoryImpl(private val conexion: Conexion) : EquipoRepository {
                     esfuerzo = dto.esfuerzo,
                     instrucciones = dto.instrucciones,
                     busquedaWeb = dto.busquedaWeb,
-                    limiteTarea = dto.limiteTarea?.let { if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString() }.orEmpty()
+                    limiteTarea = dto.limiteTarea?.let { if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString() }.orEmpty(),
+                    voz = dto.voz
                 )
             }
         }
@@ -127,6 +129,7 @@ class EquipoRepositoryImpl(private val conexion: Conexion) : EquipoRepository {
             miembro.limiteTarea.replace(",", ".").toDoubleOrNull()?.let { put("limiteTarea", it) }
             put("palabra", miembro.palabra.name)
             put("conectado", miembro.conectado)
+            put("voz", miembro.voz)
         })
     }
 

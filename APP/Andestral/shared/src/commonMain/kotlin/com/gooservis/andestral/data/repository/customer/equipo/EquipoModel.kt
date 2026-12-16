@@ -22,7 +22,8 @@ data class Miembro(
     val esfuerzo: String = "",
     val instrucciones: String = "",
     val busquedaWeb: Boolean = false,
-    val limiteTarea: String = ""
+    val limiteTarea: String = "",
+    val voz: String = ""
 )
 
 data class Rol(

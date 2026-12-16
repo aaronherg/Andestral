@@ -54,11 +54,12 @@ public class VozServiceImpl implements VozService {
     }
 
     @Override
-    public byte[] sintetizar(String texto) {
+    public byte[] sintetizar(String texto, String pedida) {
+        String elegida = pedida == null || pedida.isBlank() ? voz : pedida;
         String limpio = texto.replaceAll("[*_`#>|]", " ").strip();
         if (limpio.isEmpty()) return new byte[0];
         try {
-            return azureClave.isEmpty() ? local(limpio) : azure(limpio);
+            return azureClave.isEmpty() ? local(limpio, elegida) : azure(limpio, elegida);
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Se interrumpió la voz.", error);
@@ -67,7 +68,7 @@ public class VozServiceImpl implements VozService {
         }
     }
 
-    private byte[] azure(String texto) throws IOException, InterruptedException {
+    private byte[] azure(String texto, String voz) throws IOException, InterruptedException {
         String ssml = "<speak version='1.0' xml:lang='en-US'><voice name='" + voz + "'>" + escapar(texto) + "</voice></speak>";
         HttpRequest solicitud = HttpRequest.newBuilder(URI.create("https://" + azureRegion + ".tts.speech.microsoft.com/cognitiveservices/v1"))
                 .timeout(Duration.ofSeconds(20))
@@ -82,7 +83,7 @@ public class VozServiceImpl implements VozService {
         return respuesta.body();
     }
 
-    private byte[] local(String texto) throws Exception {
+    private byte[] local(String texto, String voz) throws Exception {
         String id = UUID.randomUUID().toString();
         CompletableFuture<byte[]> futuro = new CompletableFuture<>();
         pendientes.put(id, futuro);

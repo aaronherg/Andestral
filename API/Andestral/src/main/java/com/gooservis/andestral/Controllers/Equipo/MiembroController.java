@@ -23,7 +23,10 @@ public class MiembroController {
     private final MiembroService service;
     private final ContextoAutenticacionService contextoService;
 
-    public MiembroController(MiembroService service, ContextoAutenticacionService contextoService) {
+    private final com.gooservis.andestral.Componentes.Voces voces;
+
+    public MiembroController(MiembroService service, ContextoAutenticacionService contextoService, com.gooservis.andestral.Componentes.Voces voces) {
+        this.voces = voces;
         this.service = service;
         this.contextoService = contextoService;
     }
@@ -81,5 +84,15 @@ public class MiembroController {
     private boolean eliminado(ContextoAutenticacion contexto, MiembroIdParameters parametro) {
         service.eliminar(contexto, parametro == null ? null : parametro.getMiembroId());
         return true;
+    }
+
+    @PostMapping("/voces")
+    public ResponseEntity<ApiResponse<?>> voces(HttpServletRequest request) {
+        try {
+            contextoService.resolver(request);
+            return Respuestas.ok(voces.catalogo(), "Voces obtenidas");
+        } catch (Exception error) {
+            return Respuestas.error(error);
+        }
     }
 }

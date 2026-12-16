@@ -13,5 +13,6 @@ public interface MiembroDataSet {
 
     void update(Long empresaId, Long id, MiembroAgregarParameters p, String actor);
 
+    void guardarVoz(Long empresaId, Long id, String voz);
     void delete(Long empresaId, Long id, String actor);
 }
