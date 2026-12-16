@@ -26,7 +26,7 @@ import com.gooservis.andestral.presentation.component.Texto
 import com.gooservis.andestral.ui.theme.lapiz
 
 @Composable
-fun CUSMotorModal(motor: Motor, computadoras: List<Computadora>, onGuardar: (Motor) -> Unit, onDesconectar: () -> Unit, onCerrar: () -> Unit) {
+fun CUSMotorModal(motor: Motor, computadoras: List<Computadora>, onGuardar: (Motor, String) -> Unit, onDesconectar: () -> Unit, onCerrar: () -> Unit) {
     var acceso by remember { mutableStateOf(motor.acceso) }
     var equipo by remember { mutableStateOf(if (motor.computadoraId > 0) motor.computadoraId.toString() else "") }
     var clave by remember { mutableStateOf("") }
@@ -66,8 +66,7 @@ fun CUSMotorModal(motor: Motor, computadoras: List<Computadora>, onGuardar: (Mot
                     acceso = acceso, computadoraId = equipo.toIntOrNull() ?: 0, habilitados = modelos,
                     pista = if (clave.isBlank()) motor.pista else clave.takeLast(4),
                     organizacion = organizacion.trim(), proyecto = proyecto.trim(), limiteMensual = limite
-                )
-            )
+                ), clave.trim())
             onCerrar()
         }, enabled = completo)
         if (motor.conectado) Button("Desconectar", {

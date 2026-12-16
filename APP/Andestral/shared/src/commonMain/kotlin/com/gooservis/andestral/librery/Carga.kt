@@ -21,12 +21,15 @@ fun ViewModel.cargaInicial(): StateFlow<Boolean> {
     return cargando
 }
 
-fun ViewModel.accion(mensaje: String, bloque: () -> Unit) {
+fun ViewModel.accion(mensaje: String, bloque: suspend () -> Unit) {
     viewModelScope.launch {
         mostrarCargaGlobal(mensaje)
-        delay(700)
-        bloque()
-        ocultarCargaGlobal()
+        try {
+            delay(200)
+            bloque()
+        } finally {
+            ocultarCargaGlobal()
+        }
     }
 }
 

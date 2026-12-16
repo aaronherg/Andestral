@@ -55,15 +55,5 @@ class CUSTrabajoViewModel(
 
     fun resolver(entrega: Entrega, integrar: Boolean, motivo: String) = accion(if (integrar) "Integrando..." else "Devolviendo...") {
         trabajoRepository.guardarEntrega(entrega.copy(estado = if (integrar) EstadoEntrega.Integrada else EstadoEntrega.Devuelta, motivo = motivo))
-        uiState.value.tareas.firstOrNull { it.id == entrega.tareaId }?.let { tarea ->
-            val texto = if (integrar) "integró la entrega de la rama ${entrega.rama}" else "devolvió la entrega: $motivo"
-            proyectoRepository.guardarTarea(
-                tarea.copy(
-                    estado = if (integrar) EstadoTarea.Hecha else EstadoTarea.EnCurso,
-                    fin = if (integrar) "Hoy" else "",
-                    notas = tarea.notas + Nota(LIDER, texto, "Ahora", true)
-                )
-            )
-        }
     }
 }

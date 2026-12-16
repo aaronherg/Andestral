@@ -1,5 +1,7 @@
 package com.gooservis.andestral.di
 
+import com.gooservis.andestral.data.repository.general.conexion.Conexion
+import com.gooservis.andestral.data.repository.general.tiemporeal.TiempoReal
 import com.gooservis.andestral.data.remote.api.andestral.AndestralApi
 import com.gooservis.andestral.data.remote.remotedatasource.andestral.AndestralSource
 import com.gooservis.andestral.data.repository.customer.autorizaciones.AutorizacionRepository
@@ -18,7 +20,6 @@ import com.gooservis.andestral.data.repository.customer.sesion.SesionRepository
 import com.gooservis.andestral.data.repository.customer.sesion.SesionRepositoryImpl
 import com.gooservis.andestral.data.repository.customer.trabajo.TrabajoRepository
 import com.gooservis.andestral.data.repository.customer.trabajo.TrabajoRepositoryImpl
-import com.gooservis.andestral.data.repository.general.default.DefaultRepository
 import com.gooservis.andestral.presentation.screens.customer.CustomerMainViewModel
 import com.gooservis.andestral.presentation.screens.customer.comunicacion.CUSComunicacionViewModel
 import com.gooservis.andestral.presentation.screens.customer.comunicacion.encurso.CUSLlamadaEnCursoViewModel
@@ -53,16 +54,17 @@ val appModule = module {
 }
 
 val dataModule = module {
-    factory<AndestralSource> { AndestralSource(get(named("andestralApi"))) }
-    factoryOf(::DefaultRepository)
-    single<SesionRepository> { SesionRepositoryImpl() }
-    single<EquipoRepository> { EquipoRepositoryImpl() }
-    single<ReunionRepository> { ReunionRepositoryImpl() }
-    single<LlamadaRepository> { LlamadaRepositoryImpl() }
-    single<AutorizacionRepository> { AutorizacionRepositoryImpl() }
-    single<ProyectoRepository> { ProyectoRepositoryImpl() }
-    single<MotorRepository> { MotorRepositoryImpl() }
-    single<TrabajoRepository> { TrabajoRepositoryImpl() }
+    single { AndestralSource(get(named("andestralApi"))) }
+    single { Conexion(get(), get()) }
+    single(createdAtStart = true) { TiempoReal(get(), get(named("apiClient"))) }
+    single<SesionRepository> { SesionRepositoryImpl(get()) }
+    single<EquipoRepository> { EquipoRepositoryImpl(get()) }
+    single<ReunionRepository> { ReunionRepositoryImpl(get()) }
+    single<LlamadaRepository> { LlamadaRepositoryImpl(get()) }
+    single<AutorizacionRepository> { AutorizacionRepositoryImpl(get()) }
+    single<ProyectoRepository> { ProyectoRepositoryImpl(get()) }
+    single<MotorRepository> { MotorRepositoryImpl(get()) }
+    single<TrabajoRepository> { TrabajoRepositoryImpl(get()) }
 }
 
 val viewModelsModule = module {

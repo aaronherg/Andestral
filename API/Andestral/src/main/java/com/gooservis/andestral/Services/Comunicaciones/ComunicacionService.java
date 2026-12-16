@@ -16,4 +16,5 @@ public interface ComunicacionService {
     Reunion acordar(ContextoAutenticacion contexto, ReunionParameters p);
 
     List<Llamada> llamadas(ContextoAutenticacion contexto);
+    void registrarLlamada(ContextoAutenticacion contexto, com.gooservis.andestral.Parameters.Comunicaciones.LlamadaParameters p);
 }

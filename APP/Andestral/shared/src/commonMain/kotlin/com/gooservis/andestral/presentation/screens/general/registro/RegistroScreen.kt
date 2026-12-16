@@ -47,7 +47,7 @@ fun RegistroScreen(
                     ReglasClave(state.clave, state.repetir)
                 }
                 else -> {
-                    Texto("Enviamos un código de 6 dígitos a ${state.correo}. Datos de prueba: 123456.", color = lapiz.suave)
+                    Texto("Enviamos un código de 6 dígitos a ${state.correo}.", color = lapiz.suave)
                     InputCode(state.codigo, { v -> viewModel.cambiar { it.copy(codigo = v) } })
                 }
             }

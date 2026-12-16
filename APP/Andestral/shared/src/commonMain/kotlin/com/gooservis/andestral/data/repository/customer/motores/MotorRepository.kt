@@ -4,6 +4,6 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface MotorRepository {
     val motores: StateFlow<List<Motor>>
-    fun guardar(motor: Motor)
+    fun guardar(motor: Motor, clave: String = "")
     fun desconectar(id: String)
 }

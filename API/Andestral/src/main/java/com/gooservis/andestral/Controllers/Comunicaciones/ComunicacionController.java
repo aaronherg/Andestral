@@ -64,6 +64,16 @@ public class ComunicacionController {
         }
     }
 
+    @PostMapping("/llamadas/add")
+    public ResponseEntity<ApiResponse<?>> registrarLlamada(@RequestBody(required = false) com.gooservis.andestral.Parameters.Comunicaciones.LlamadaParameters parametro, HttpServletRequest request) {
+        try {
+            service.registrarLlamada(contextoService.resolver(request), parametro);
+            return Respuestas.creado(true, "Llamada registrada");
+        } catch (Exception error) {
+            return Respuestas.error(error);
+        }
+    }
+
     @PostMapping("/llamadas/getAll")
     public ResponseEntity<ApiResponse<?>> llamadas(HttpServletRequest request) {
         try {

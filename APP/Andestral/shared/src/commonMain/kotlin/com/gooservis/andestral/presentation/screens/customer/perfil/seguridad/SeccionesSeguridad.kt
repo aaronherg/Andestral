@@ -1,5 +1,7 @@
 package com.gooservis.andestral.presentation.screens.customer.perfil.seguridad
 
+import com.gooservis.andestral.data.repository.customer.sesion.SesionAbierta
+import com.gooservis.andestral.data.repository.customer.sesion.AccesoCuenta
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -203,7 +205,7 @@ fun SeguridadHuella(state: CUSPerfilSeguridadUiState, onHuella: (Boolean) -> Uni
 }
 
 @Composable
-fun SeguridadDispositivos(state: CUSPerfilSeguridadUiState, onCerrar: (Sesion) -> Unit, onCerrarOtras: () -> Unit) {
+fun SeguridadDispositivos(state: CUSPerfilSeguridadUiState, onCerrar: (SesionAbierta) -> Unit, onCerrarOtras: () -> Unit) {
     Rejilla(state.sesiones, 320.dp) { s ->
         val color = if (s.actual) lapiz.verde else lapiz.grafito
         Tarjeta(semilla = s.nombre.hashCode(), color = color) {

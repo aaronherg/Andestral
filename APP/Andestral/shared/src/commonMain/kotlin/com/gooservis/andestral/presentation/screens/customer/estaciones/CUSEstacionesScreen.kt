@@ -40,7 +40,8 @@ fun CUSEstacionesScreen(viewModel: CUSEstacionesViewModel = koinViewModel()) {
     val state by viewModel.uiState.collectAsState()
     var vincular by remember { mutableStateOf(false) }
     var abierta by remember { mutableStateOf<Int?>(null) }
-    if (vincular) CUSVincularEquipoModal(viewModel::vincular) { vincular = false }
+    val codigo by viewModel.codigo.collectAsState()
+    if (vincular) CUSVincularEquipoModal(codigo) { vincular = false }
     state.estaciones.firstOrNull { it.id == abierta }?.let { estacion ->
         CUSEstacionModal(estacion, state.proyectos, state.espacios, { nombre, proyectos -> viewModel.guardar(estacion.copy(nombre = nombre), proyectos) }, { viewModel.quitar(estacion) }) { abierta = null }
     }
@@ -55,7 +56,7 @@ fun CUSEstacionesScreen(viewModel: CUSEstacionesViewModel = koinViewModel()) {
         Titulo("Equipos físicos", tamano = 18)
         Rejilla<Computadora?>(listOf<Computadora?>(null) + visibles, 340.dp) { e ->
             if (e == null) {
-                TarjetaAgregar("Agregar equipo", "Una PC o un servidor con el programa de escritorio") { vincular = true }
+                TarjetaAgregar("Agregar equipo", "Una PC o un servidor con el programa de escritorio") { vincular = true; viewModel.pedirCodigo() }
                 return@Rejilla
             }
             val color = if (e.conectada) lapiz.verde else lapiz.rojo

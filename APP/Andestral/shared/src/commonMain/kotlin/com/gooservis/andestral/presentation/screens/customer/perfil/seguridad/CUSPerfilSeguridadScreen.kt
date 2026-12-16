@@ -32,13 +32,13 @@ fun CUSPerfilSeguridadScreen(onRetroceder: () -> Unit, viewModel: CUSPerfilSegur
     if (cambiarDosPasos) Modal(
         if (state.dosFactores) "Desactivar verificación" else "Verificación de acceso personal",
         { cambiarDosPasos = false },
-        "Escribe el código que enviamos a tu correo. Datos de prueba: 123456"
+        "Escribe el código que enviamos a tu correo."
     ) {
         InputCode(codigo, { codigo = it })
         Button(if (state.dosFactores) "Desactivar" else "Activar", {
-            viewModel.dosFactores(!state.dosFactores)
+            viewModel.dosFactores(!state.dosFactores, codigo)
             cambiarDosPasos = false
-        }, enabled = codigo == "123456", peligro = state.dosFactores)
+        }, enabled = codigo.length == 6, peligro = state.dosFactores)
     }
     Pantalla("Seguridad", "Protege tu cuenta y revisa quién entra", onRetroceder) {
         PortadaSeguridad(state)
@@ -50,6 +50,7 @@ fun CUSPerfilSeguridadScreen(onRetroceder: () -> Unit, viewModel: CUSPerfilSegur
                     "Dos pasos" -> SeguridadDosPasos(state) {
                         codigo = ""
                         cambiarDosPasos = true
+                        viewModel.pedirCodigo()
                     }
                     "Huella" -> SeguridadHuella(state, viewModel::huella)
                     "Dispositivos" -> SeguridadDispositivos(state, viewModel::cerrar, viewModel::cerrarOtras)

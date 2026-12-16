@@ -1,5 +1,10 @@
 package com.gooservis.andestral.presentation.screens.customer.perfil
 
+import com.gooservis.andestral.librery.Resource
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.layout.size
 import androidx.lifecycle.ViewModel
 import com.gooservis.andestral.data.repository.customer.equipo.EquipoRepository
@@ -38,6 +43,12 @@ class CUSPerfilViewModel(
         CUSPerfilUiState()
     )
 
+    init {
+        viewModelScope.launch {
+            sesionRepository.estado.map { it.usuario }.distinctUntilChanged().collect { editado.value = it }
+        }
+    }
+
     fun cambiar(cambio: (Usuario) -> Usuario) = editado.update(cambio)
 
     fun guardar() {
@@ -47,8 +58,9 @@ class CUSPerfilViewModel(
             return
         }
         accion("Guardando...") {
-            sesionRepository.actualizar(u)
-            Notificacion("Guardado", "Tu perfil se actualizó.", NotificationType.Exitoso)
+            val respuesta = sesionRepository.actualizar(u)
+            if (respuesta is Resource.Error) Notificacion("No se guardó", respuesta.message.orEmpty(), NotificationType.Error)
+            else Notificacion("Guardado", "Tu perfil se actualizó.", NotificationType.Exitoso)
         }
     }
 }

@@ -75,17 +75,12 @@ fun LoginScreen(
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             when (modo) {
                                 LoginMode.Acceso -> {
-                                    Input(state.usuario, viewModel::onUsuarioChange, "Usuario o correo")
+                                    Input(state.usuario, viewModel::onUsuarioChange, "Correo")
                                     Input(state.contrasena, viewModel::onContrasenaChange, "Contraseña", isPassword = true)
                                     Texto("¿Olvidaste tu contraseña?", Modifier.align(Alignment.End).clickable(onClick = viewModel::recuperar), color = lapiz.azul)
                                 }
-                                LoginMode.MetodoDosFactores -> {
-                                    Fila("Correo", "Recibe el código en tu correo", Icono.Correo, onClick = { viewModel.seleccionarMetodo("Correo") })
-                                    Fila("Otro dispositivo", "Envía la solicitud a un equipo con sesión activa", Icono.Dispositivo, onClick = { viewModel.seleccionarMetodo("Dispositivo") })
-                                }
                                 LoginMode.CodigoDosFactores, LoginMode.RecuperarCodigo -> {
                                     InputCode(state.codigo, viewModel::onCodigoChange)
-                                    Texto("Datos de prueba: el código es 123456", tamano = 13, color = lapiz.suave)
                                 }
                                 LoginMode.RecuperarCorreo -> Input(state.correo, viewModel::onCorreoChange, "Correo electrónico")
                                 LoginMode.RecuperarClave -> {
@@ -98,7 +93,7 @@ fun LoginScreen(
                     }
 
                     state.mensaje?.let { Texto(it, color = lapiz.rojo, alineacion = TextAlign.Center) }
-                    if (state.mode != LoginMode.MetodoDosFactores) Button(textoBoton(state.mode), viewModel::continuar)
+                    Button(textoBoton(state.mode), viewModel::continuar)
                     if (state.mode == LoginMode.Acceso) {
                         if (state.huellaDisponible) BotonRedondo(Icono.Huella, viewModel::huella, "Entrar con huella", tamano = 72.dp)
                         Row {
@@ -126,14 +121,13 @@ private fun LoginPresentacion(modifier: Modifier) {
 
 private fun titulo(mode: LoginMode) = when (mode) {
     LoginMode.Acceso -> "Iniciar sesión"
-    LoginMode.MetodoDosFactores, LoginMode.CodigoDosFactores -> "Seguridad"
+    LoginMode.CodigoDosFactores -> "Seguridad"
     else -> "Recuperar"
 }
 
 private fun descripcion(state: LoginUiState) = when (state.mode) {
     LoginMode.Acceso -> "Entra con tus credenciales o con tu huella"
-    LoginMode.MetodoDosFactores -> "Tu cuenta tiene verificación en dos pasos. Elige dónde recibir el código."
-    LoginMode.CodigoDosFactores -> if (state.medio == "Correo") "Escribe el código de 6 dígitos que enviamos a tu correo." else "Escribe el código que aparece en tu otro dispositivo."
+    LoginMode.CodigoDosFactores -> "Escribe el código de 6 dígitos que enviamos a tu correo."
     LoginMode.RecuperarCorreo -> "Indica el correo de tu cuenta"
     LoginMode.RecuperarCodigo -> "Escribe el código que enviamos a tu correo"
     LoginMode.RecuperarClave -> "Crea una contraseña segura"

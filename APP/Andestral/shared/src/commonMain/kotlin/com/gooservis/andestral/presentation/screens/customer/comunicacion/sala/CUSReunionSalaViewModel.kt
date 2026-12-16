@@ -150,7 +150,7 @@ class CUSReunionSalaViewModel(
         val miembro = s.participantes.firstOrNull { it.miembro.id == id }?.miembro ?: return
         val tema = texto.ifBlank { return }
         val proyecto = proyectoRepository.proyectos.value.firstOrNull { id in it.integrantes } ?: proyectoRepository.proyectos.value.firstOrNull() ?: return
-        proyectoRepository.crearTarea(Tarea(0, proyecto.id, tema, responsables = listOf(id), notas = listOf(Nota(LIDER, "la encargó en la reunión \"${s.reunion?.titulo}\"", "Ahora", true))))
+        viewModelScope.launch { proyectoRepository.crearTarea(Tarea(0, proyecto.id, tema, "Encargada en la reunión \"${s.reunion?.titulo}\"", responsables = listOf(id))) }
         _uiState.update { it.copy(acuerdos = it.acuerdos + "${miembro.nombre}: $tema") }
         cambiar(id) { it.copy(reaccion = Icono.Check) }
         Notificacion("Tarea creada", "${miembro.nombre} en ${proyecto.nombre}", NotificationType.Exitoso)

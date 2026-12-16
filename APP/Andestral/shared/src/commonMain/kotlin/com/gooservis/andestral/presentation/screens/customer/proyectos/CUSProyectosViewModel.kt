@@ -39,10 +39,7 @@ class CUSProyectosViewModel(private val proyectoRepository: ProyectoRepository, 
     )
 
     fun crear(nombre: String, objetivo: String, integrantes: Set<Int>, inicio: String, entrega: String, alCrear: (Int) -> Unit) = accion("Creando proyecto...") {
-        val id = proyectoRepository.crearProyecto(nombre.trim(), objetivo.trim(), integrantes.toList())
-        proyectoRepository.proyectos.value.firstOrNull { it.id == id }?.let {
-            proyectoRepository.guardarProyecto(it.copy(inicio = inicio.ifBlank { "Hoy" }, entrega = entrega.ifBlank { "Sin fecha" }))
-        }
-        alCrear(id)
+        val id = proyectoRepository.crearProyecto(nombre.trim(), objetivo.trim(), integrantes.toList(), inicio.ifBlank { "Hoy" }, entrega)
+        if (id > 0) alCrear(id)
     }
 }

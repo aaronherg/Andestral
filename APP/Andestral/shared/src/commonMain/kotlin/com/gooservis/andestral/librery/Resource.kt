@@ -2,6 +2,7 @@ package com.gooservis.andestral.librery
 
 enum class ResourceErrorType {
     CONNECTION,
+    SESION,
     GENERAL
 }
 

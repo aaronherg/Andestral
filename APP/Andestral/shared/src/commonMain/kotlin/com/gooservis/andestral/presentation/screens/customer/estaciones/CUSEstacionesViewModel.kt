@@ -1,5 +1,8 @@
 package com.gooservis.andestral.presentation.screens.customer.estaciones
 
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.asStateFlow
 import androidx.lifecycle.ViewModel
 import com.gooservis.andestral.data.repository.customer.motores.Motor
 import com.gooservis.andestral.data.repository.customer.motores.MotorRepository
@@ -44,7 +47,13 @@ class CUSEstacionesViewModel(
         filtro.value = valor
     }
 
-    fun vincular(nombre: String) = accion("Esperando al equipo...") { trabajoRepository.vincular(nombre) }
+    private val _codigo = MutableStateFlow("")
+    val codigo = _codigo.asStateFlow()
+
+    fun pedirCodigo() {
+        _codigo.value = ""
+        viewModelScope.launch { _codigo.value = trabajoRepository.codigoVinculo() }
+    }
 
     fun guardar(estacion: Computadora, proyectos: Set<Int>) = accion("Guardando...") {
         trabajoRepository.guardarComputadora(estacion)

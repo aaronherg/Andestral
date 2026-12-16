@@ -71,7 +71,7 @@ public class AutenticacionServiceImpl implements AutenticacionService {
         p.setTelefono(Texto.limpio(p.getTelefono()));
         Long usuarioId = datos.crearUsuario(empresaId, p, cifrado.encode(p.getContrasena()), uuid);
         inicial.preparar(empresaId, uuid);
-        return abrirSesion(datos.porId(usuarioId), p, "Contraseña y código");
+        return abrirSesion(datos.porId(usuarioId), p, "Contraseña y código", null);
     }
 
     @Override
@@ -93,7 +93,7 @@ public class AutenticacionServiceImpl implements AutenticacionService {
             Map<String, Object> desafio = codigo(usuario.getCorreo(), "Ingreso", "Confirma tu acceso");
             return Map.of("requiereDosFactores", true, "desafio", desafio.get("desafio"));
         }
-        return abrirSesion(usuario, p, "Contraseña");
+        return abrirSesion(usuario, p, "Contraseña", null);
     }
 
     @Override
@@ -101,7 +101,7 @@ public class AutenticacionServiceImpl implements AutenticacionService {
         requerir(p);
         Usuario usuario = datos.porCorreo(verificar(p, "Ingreso"));
         if (usuario == null) throw new SecurityException("El usuario no está activo");
-        return abrirSesion(usuario, p, "Contraseña y código");
+        return abrirSesion(usuario, p, "Contraseña y código", null);
     }
 
     @Override
@@ -113,7 +113,7 @@ public class AutenticacionServiceImpl implements AutenticacionService {
         Usuario usuario = anterior == null ? null : datos.porId(anterior.getUsuarioId());
         if (usuario == null) throw new SecurityException("La huella ya no es válida. Entra con tu contraseña.");
         datos.cerrarSesion(usuario.getUsuarioId(), anterior.getSesionId());
-        return abrirSesion(usuario, p, "Huella");
+        return abrirSesion(usuario, p, "Huella", Texto.huella(p.getTokenHuella()));
     }
 
     @Override
@@ -255,13 +255,13 @@ public class AutenticacionServiceImpl implements AutenticacionService {
         datos.actualizarAjustes(contexto.usuarioId(), ajustes);
     }
 
-    private Map<String, Object> abrirSesion(Usuario usuario, AutenticacionParameters p, String metodo) {
+    private Map<String, Object> abrirSesion(Usuario usuario, AutenticacionParameters p, String metodo, String huella) {
         p.setDispositivo(Texto.limpio(p.getDispositivo()).isEmpty() ? "Dispositivo" : Texto.limpio(p.getDispositivo()));
         p.setPlataforma(Texto.limpio(p.getPlataforma()));
         p.setIp(Texto.limpio(p.getIp()));
         String jti = UUID.randomUUID().toString();
         String token = jwtService.generarJwt(usuario.getUsuarioUuid(), Map.of("usuarioId", usuario.getUsuarioId(), "empresaId", usuario.getEmpresaId()), jti);
-        datos.crearSesion(usuario.getUsuarioId(), jti, p, null, usuario.getUsuarioUuid());
+        datos.crearSesion(usuario.getUsuarioId(), jti, p, huella, usuario.getUsuarioUuid());
         datos.registrarAcceso(usuario.getUsuarioId(), Texto.limpio(p.getDispositivo()), metodo, Texto.limpio(p.getIp()), true);
         return Map.of("token", token, "usuario", usuario);
     }

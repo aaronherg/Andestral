@@ -10,6 +10,7 @@ import com.gooservis.andestral.Models.Comunicaciones.Reunion;
 import com.gooservis.andestral.Parameters.Comunicaciones.ReunionParameters;
 import com.gooservis.andestral.Security.ContextoAutenticacion;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -77,6 +78,22 @@ public class ComunicacionServiceImpl implements ComunicacionService {
     @Override
     public List<Llamada> llamadas(ContextoAutenticacion contexto) {
         return datos.llamadas(contexto.empresaId());
+    }
+
+    @Override
+    @Transactional
+    public void registrarLlamada(ContextoAutenticacion contexto, com.gooservis.andestral.Parameters.Comunicaciones.LlamadaParameters p) {
+        if (p == null || p.getMiembroId() == null) throw new IllegalArgumentException("Falta el participante de la llamada.");
+        predeterminados.exigir("miembro", p.getMiembroId(), contexto.empresaId());
+        Llamada llamada = new Llamada();
+        llamada.setMiembroId(p.getMiembroId());
+        llamada.setMotivo(Texto.limpio(p.getMotivo()).isEmpty() ? "Llamada" : Texto.limpio(p.getMotivo()));
+        llamada.setTipo(Set.of("Entrante", "Saliente", "Perdida").contains(Texto.limpio(p.getTipo())) ? p.getTipo() : "Saliente");
+        llamada.setSegundos(0);
+        Long id = datos.crearLlamada(contexto.empresaId(), llamada, contexto.usuarioUuid());
+        int segundos = p.getSegundos() == null ? 0 : Math.max(0, p.getSegundos());
+        datos.cerrarLlamada(contexto.empresaId(), id, segundos, Texto.limpio(p.getResumen()), llamada.getTipo(), contexto.usuarioUuid());
+        eventos.cambio(contexto.empresaId(), "comunicaciones");
     }
 
     private Reunion exigir(ContextoAutenticacion contexto, ReunionParameters p) {

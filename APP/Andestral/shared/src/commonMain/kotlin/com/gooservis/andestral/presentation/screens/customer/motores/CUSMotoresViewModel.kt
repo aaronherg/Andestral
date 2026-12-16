@@ -33,8 +33,8 @@ class CUSMotoresViewModel(
         CUSMotoresUiState()
     )
 
-    fun guardar(motor: Motor) = accion("Probando conexión...") {
-        motorRepository.guardar(motor)
+    fun guardar(motor: Motor, clave: String) = accion("Guardando...") {
+        motorRepository.guardar(motor, clave)
         Notificacion("Motor listo", "${motor.nombre} ya está disponible para tu equipo.", NotificationType.Exitoso)
     }
 

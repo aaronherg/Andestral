@@ -1,68 +1,192 @@
 package com.gooservis.andestral.data.repository.customer.proyectos
 
-import com.gooservis.andestral.data.repository.customer.proyectos.LIDER
+import com.gooservis.andestral.data.repository.general.conexion.Conexion
+import com.gooservis.andestral.data.repository.general.conexion.ProyectoDto
+import com.gooservis.andestral.data.repository.general.conexion.cuandoTexto
+import com.gooservis.andestral.data.repository.general.conexion.cuerpo
+import com.gooservis.andestral.data.repository.general.conexion.diaTexto
+import com.gooservis.andestral.data.repository.general.conexion.fechaServidor
+import com.gooservis.andestral.librery.Resource
+import com.gooservis.andestral.presentation.component.NotificationType
+import com.gooservis.andestral.presentation.component.Notificacion
+import io.ktor.http.HttpMethod
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
-class ProyectoRepositoryImpl : ProyectoRepository {
-    private val _proyectos = MutableStateFlow(
-        listOf(
-            Proyecto(
-                1, "Andestral", "Llamadas y reuniones entre personas y agentes de IA.", listOf(1, 2, 3, 4, 6, 8), "1 dic", "15 ene",
-                listOf(
-                    Mensaje(LIDER, "Quiero el diseño como si fuera dibujado a lápiz.", "10:02"),
-                    Mensaje(1, "Entendido. Creé las tareas del estilo y las repartí entre Lumen e Iris.", "10:03", listOf(1, 2)),
-                    Mensaje(3, "Ya tengo el motor de trazo. ¿Quieres verlo antes de seguir?", "11:40")
-                )
-            ),
-            Proyecto(2, "SisnegPRO Web", "Facturación multiempresa con comprobantes electrónicos.", listOf(1, 2, 4, 7, 10), "20 nov", "20 dic"),
-            Proyecto(3, "Portal GooServis", "Página principal de la empresa.", listOf(3, 6, 8), "5 dic", "30 dic")
-        )
-    )
-    private val _tareas = MutableStateFlow(
-        listOf(
-            Tarea(
-                1, 1, "Motor de trazo a lápiz", "Líneas, cajas e iconos que parezcan dibujados a mano.", EstadoTarea.Hecha, Prioridad.Alta, listOf(3), 1, "2 dic", "6 dic",
-                listOf(Paso("Cajas con temblor", true), Paso("Iconos propios", true), Paso("Textura de papel", true)),
-                listOf(Nota(1, "creó la tarea y la asignó a Lumen", "2 dic", true), Nota(3, "Probé dos grosores; el fino se lee mejor.", "4 dic"), Nota(4, "aprobó la prueba en teléfono", "6 dic", true))
-            ),
-            Tarea(
-                2, 1, "Pantallas del cliente", "Inicio, proyectos, equipo, comunicación y permisos.", EstadoTarea.EnCurso, Prioridad.Alta, listOf(6, 3), 1, "7 dic", "",
-                listOf(Paso("Inicio con gráficos", true), Paso("Proyectos y tareas", false), Paso("Equipo y roles", false), Paso("Comunicación", true)),
-                listOf(Nota(6, "Empecé por la navegación.", "7 dic"), Nota(LIDER, "Que no se vea saturado.", "15 dic"))
-            ),
-            Tarea(3, 1, "Voz a texto y texto a voz", "Para hablar con los agentes en una llamada.", EstadoTarea.PorHacer, Prioridad.Media, listOf(2), 1, "", "", listOf(Paso("Elegir motor"), Paso("Prototipo en Android"))),
-            Tarea(4, 1, "Probar en pantallas pequeñas", "", EstadoTarea.EnRevision, Prioridad.Media, listOf(4), 4, "14 dic", ""),
-            Tarea(5, 1, "Escribir la guía de uso", "", EstadoTarea.PorHacer, Prioridad.Baja, listOf(8), 1),
-            Tarea(6, 2, "Teléfonos con prefijo", "", EstadoTarea.Hecha, Prioridad.Alta, listOf(2), 1, "14 dic", "15 dic"),
-            Tarea(7, 2, "Publicar versión 1.0.1", "", EstadoTarea.EnRevision, Prioridad.Alta, listOf(7, 4), 1, "15 dic", ""),
-            Tarea(8, 2, "Manual para el cliente", "", EstadoTarea.PorHacer, Prioridad.Baja, listOf(10), 10),
-            Tarea(9, 3, "Nueva portada", "", EstadoTarea.EnCurso, Prioridad.Media, listOf(3), 1, "10 dic", "", listOf(Paso("Boceto", true), Paso("Versión móvil")))
-        )
-    )
+@Serializable
+private data class PasoDto(val pasoId: Int = 0, val texto: String = "", val hecho: Boolean = false)
+
+@Serializable
+private data class NotaDto(val miembroId: Int? = null, val texto: String = "", val cambio: Boolean = false, val fechaCreacion: String = "")
+
+@Serializable
+private data class TareaDto(
+    val tareaId: Int = 0,
+    val proyectoId: Int = 0,
+    val titulo: String = "",
+    val descripcion: String = "",
+    val estadoTarea: String = "PorHacer",
+    val prioridad: String = "Media",
+    val creadaPorMiembroId: Int? = null,
+    val fechaInicio: String? = null,
+    val fechaFin: String? = null,
+    val responsables: List<Int> = emptyList(),
+    val pasos: List<PasoDto> = emptyList(),
+    val notas: List<NotaDto> = emptyList()
+)
+
+@Serializable
+private data class MensajeDto(val miembroId: Int? = null, val texto: String = "", val tareas: String = "", val fechaCreacion: String = "")
+
+private const val PROYECTOS = "/api/proyectos"
+private const val TAREAS = "/api/proyectos/tareas"
+private const val SEGUIMIENTO = "/api/proyectos/seguimiento"
+private const val MODULO = "proyectos"
+
+class ProyectoRepositoryImpl(private val conexion: Conexion) : ProyectoRepository {
+    private val _proyectos = MutableStateFlow<List<Proyecto>>(emptyList())
+    private val _tareas = MutableStateFlow<List<Tarea>>(emptyList())
     override val proyectos = _proyectos.asStateFlow()
     override val tareas = _tareas.asStateFlow()
+    private var originales = emptyMap<Int, ProyectoDto>()
 
-    override fun crearProyecto(nombre: String, objetivo: String, integrantes: List<Int>): Int {
-        val id = (_proyectos.value.maxOfOrNull { it.id } ?: 0) + 1
-        _proyectos.update { it + Proyecto(id, nombre, objetivo, integrantes, "Hoy", "Sin fecha") }
-        return id
+    init {
+        conexion.observar(setOf(MODULO, "mensajes"), ::refrescar) {
+            originales = emptyMap()
+            _proyectos.value = emptyList()
+            _tareas.value = emptyList()
+        }
     }
 
-    override fun guardarProyecto(proyecto: Proyecto) = _proyectos.update { lista -> lista.map { if (it.id == proyecto.id) proyecto else it } }
-
-    override fun crearTarea(tarea: Tarea): Int {
-        val id = (_tareas.value.maxOfOrNull { it.id } ?: 0) + 1
-        _tareas.update { it + tarea.copy(id = id) }
-        return id
+    private suspend fun refrescar() {
+        conexion.lista<ProyectoDto>("$PROYECTOS/getAll")?.let { lista ->
+            originales = lista.associateBy { it.proyectoId }
+            _proyectos.value = lista.sortedBy { it.proyectoId }.map { dto ->
+                val mensajes = conexion.lista<MensajeDto>("$SEGUIMIENTO/mensajes/getAll", buildJsonObject { put("proyectoId", dto.proyectoId) }).orEmpty()
+                Proyecto(
+                    dto.proyectoId,
+                    dto.nombre,
+                    dto.objetivo,
+                    dto.integrantes,
+                    diaTexto(dto.fechaInicio),
+                    diaTexto(dto.fechaEntrega).ifBlank { "Sin fecha" },
+                    mensajes.map { m ->
+                        Mensaje(m.miembroId ?: LIDER, m.texto, cuandoTexto(m.fechaCreacion), m.tareas.split(",", "\n").mapNotNull { it.trim().toIntOrNull() })
+                    }
+                )
+            }
+        }
+        conexion.lista<TareaDto>("$TAREAS/getAll")?.let { lista ->
+            _tareas.value = lista.sortedBy { it.tareaId }.map { dto ->
+                Tarea(
+                    id = dto.tareaId,
+                    proyectoId = dto.proyectoId,
+                    titulo = dto.titulo,
+                    descripcion = dto.descripcion,
+                    estado = EstadoTarea.entries.firstOrNull { it.name == dto.estadoTarea } ?: EstadoTarea.PorHacer,
+                    prioridad = Prioridad.entries.firstOrNull { it.name == dto.prioridad } ?: Prioridad.Media,
+                    responsables = dto.responsables,
+                    creadaPor = dto.creadaPorMiembroId ?: LIDER,
+                    inicio = diaTexto(dto.fechaInicio),
+                    fin = diaTexto(dto.fechaFin),
+                    pasos = dto.pasos.map { Paso(it.texto, it.hecho, it.pasoId) },
+                    notas = dto.notas.map { Nota(it.miembroId ?: LIDER, it.texto, cuandoTexto(it.fechaCreacion), it.cambio) }
+                )
+            }
+        }
     }
 
-    override fun guardarTarea(tarea: Tarea) = _tareas.update { lista -> lista.map { if (it.id == tarea.id) tarea else it } }
+    private suspend fun crear(ruta: String, cuerpo: JsonObject, campo: String): Int {
+        val respuesta = conexion.pedir(HttpMethod.Post, ruta, cuerpo)
+        if (respuesta is Resource.Error) {
+            Notificacion("No se guardó", respuesta.message.orEmpty(), NotificationType.Error)
+            return 0
+        }
+        refrescar()
+        conexion.avisar("equipo")
+        return (respuesta.data as? JsonObject)?.get(campo)?.jsonPrimitive?.int ?: 0
+    }
 
-    override fun eliminarTarea(id: Int) = _tareas.update { lista -> lista.filterNot { it.id == id } }
+    override suspend fun crearProyecto(nombre: String, objetivo: String, integrantes: List<Int>, inicio: String, entrega: String): Int =
+        crear(
+            "$PROYECTOS/add",
+            ProyectoDto(
+                nombre = nombre,
+                objetivo = objetivo,
+                fechaInicio = fechaServidor(inicio),
+                fechaEntrega = fechaServidor(entrega),
+                integrantes = integrantes
+            ).cuerpo(),
+            "proyectoId"
+        )
 
-    override fun publicar(proyectoId: Int, mensaje: Mensaje) = _proyectos.update { lista ->
-        lista.map { if (it.id == proyectoId) it.copy(mensajes = it.mensajes + mensaje) else it }
+    override fun guardarProyecto(proyecto: Proyecto) {
+        val original = originales[proyecto.id] ?: return
+        _proyectos.update { lista -> lista.map { if (it.id == proyecto.id) proyecto else it } }
+        val cambiado = original.copy(
+            nombre = proyecto.nombre,
+            objetivo = proyecto.objetivo,
+            integrantes = proyecto.integrantes,
+            fechaInicio = fechaServidor(proyecto.inicio) ?: original.fechaInicio,
+            fechaEntrega = fechaServidor(proyecto.entrega)
+        )
+        originales = originales + (proyecto.id to cambiado)
+        conexion.enviar(HttpMethod.Put, "$PROYECTOS/update", cambiado.cuerpo(), MODULO)
+    }
+
+    private fun cuerpo(tarea: Tarea): JsonObject = buildJsonObject {
+        if (tarea.id > 0) put("tareaId", tarea.id)
+        put("proyectoId", tarea.proyectoId)
+        put("titulo", tarea.titulo)
+        put("descripcion", tarea.descripcion)
+        put("estadoTarea", tarea.estado.name)
+        put("prioridad", tarea.prioridad.name)
+        if (tarea.creadaPor != LIDER) put("creadaPorMiembroId", tarea.creadaPor)
+        fechaServidor(tarea.inicio)?.let { put("fechaInicio", it) }
+        fechaServidor(tarea.fin)?.let { put("fechaFin", it) }
+        put("responsables", JsonArray(tarea.responsables.map { JsonPrimitive(it) }))
+    }
+
+    override suspend fun crearTarea(tarea: Tarea): Int = crear("$TAREAS/add", cuerpo(tarea.copy(id = 0)), "tareaId")
+
+    override fun guardarTarea(tarea: Tarea) {
+        val anterior = _tareas.value.firstOrNull { it.id == tarea.id } ?: return
+        _tareas.update { lista -> lista.map { if (it.id == tarea.id) tarea else it } }
+        val soloSeguimiento = anterior.copy(estado = tarea.estado, pasos = tarea.pasos, notas = tarea.notas)
+        if (soloSeguimiento != tarea) conexion.enviar(HttpMethod.Put, "$TAREAS/update", cuerpo(tarea), MODULO)
+        if (anterior.estado != tarea.estado) {
+            conexion.enviar(HttpMethod.Put, "$SEGUIMIENTO/estado", buildJsonObject { put("tareaId", tarea.id); put("estadoTarea", tarea.estado.name) }, MODULO)
+        }
+        tarea.pasos.forEach { paso ->
+            val previo = anterior.pasos.firstOrNull { it.id == paso.id && paso.id > 0 }
+            if (paso.id == 0) {
+                conexion.enviar(HttpMethod.Post, "$SEGUIMIENTO/pasos", buildJsonObject { put("tareaId", tarea.id); put("texto", paso.texto) }, MODULO)
+            } else if (previo != null && previo.hecho != paso.hecho) {
+                conexion.enviar(HttpMethod.Put, "$SEGUIMIENTO/pasos", buildJsonObject { put("tareaId", tarea.id); put("pasoId", paso.id); put("hecho", paso.hecho) }, MODULO)
+            }
+        }
+        val delServidor = listOf("movió la tarea", "completó", "reabrió", "integró la entrega", "devolvió la entrega")
+        tarea.notas.drop(anterior.notas.size).filterNot { nota -> nota.cambio && delServidor.any(nota.texto::startsWith) }.forEach { nota ->
+            conexion.enviar(HttpMethod.Post, "$SEGUIMIENTO/notas", buildJsonObject { put("tareaId", tarea.id); put("texto", nota.texto); put("hecho", nota.cambio) }, MODULO)
+        }
+    }
+
+    override fun eliminarTarea(id: Int) {
+        _tareas.update { lista -> lista.filterNot { it.id == id } }
+        conexion.enviar(HttpMethod.Delete, "$TAREAS/delete", buildJsonObject { put("tareaId", id) }, MODULO)
+    }
+
+    override fun publicar(proyectoId: Int, mensaje: Mensaje) {
+        _proyectos.update { lista -> lista.map { if (it.id == proyectoId) it.copy(mensajes = it.mensajes + mensaje) else it } }
+        conexion.enviar(HttpMethod.Post, "$SEGUIMIENTO/mensajes/add", buildJsonObject { put("proyectoId", proyectoId); put("texto", mensaje.texto) }, MODULO)
     }
 }

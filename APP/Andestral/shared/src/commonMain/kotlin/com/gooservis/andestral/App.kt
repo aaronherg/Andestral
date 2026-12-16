@@ -35,7 +35,8 @@ fun App() {
 
     TemaLapiz {
         Box(Modifier.fillMaxSize().background(lapiz.papel)) {
-            if (!sesion.introduccionVista) IntroductionScreen()
+            if (!sesion.lista) Unit
+            else if (!sesion.introduccionVista) IntroductionScreen()
             else NavigationNavHost(navHostController = navHostController, sesionActiva = sesion.activa)
             NotificationHost()
             CargaGlobalHost()

@@ -1,77 +1,155 @@
 package com.gooservis.andestral.data.repository.customer.equipo
 
-import com.gooservis.andestral.librery.estado
+import com.gooservis.andestral.data.repository.general.conexion.Conexion
+import io.ktor.http.HttpMethod
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
-class EquipoRepositoryImpl : EquipoRepository {
-    private val _miembros = MutableStateFlow(
-        listOf<Miembro>(
-            Miembro(1, "Atlas", true, 1, "Claude Opus 5.5", "Planifica y coordina", listOf("Coordinar el equipo")),
-            Miembro(2, "Nova", true, 2, "Codex", "Servidor y base de datos", listOf("API y migraciones")),
-            Miembro(3, "Lumen", true, 3, "Claude Sonnet 5.5", "Diseño de pantallas", listOf("Estilo a lápiz"), EstadoPalabra.ConPermiso),
-            Miembro(4, "Vigía", true, 4, "Codex", "Pruebas y calidad", listOf("Probar cada versión")),
-            Miembro(5, "Orión", true, 6, "Claude Opus 5.5", "Arquitectura", listOf("Decisiones técnicas")),
-            Miembro(6, "Iris", true, 2, "Claude Sonnet 5.5", "App móvil y escritorio", listOf("Pantallas KMP")),
-            Miembro(7, "Sol", true, 7, "Codex", "Despliegues y servidores", emptyList(), EstadoPalabra.Libre, false),
-            Miembro(8, "Kai", true, 8, "Claude Haiku 5.5", "Documentación y resúmenes", listOf("Bitácora y notas")),
-            Miembro(9, "Teo", true, 4, "Claude Fable 5.2", "Seguridad", listOf("Revisar permisos")),
-            Miembro(10, "María Peña", false, 5, especialidad = "Atención a clientes"),
-            Miembro(11, "José Ruiz", false, 7, especialidad = "Infraestructura", conectado = false)
-        )
-    )
-    private fun conMotor(m: Miembro): Miembro = when {
-        !m.agente -> m
-        m.motor.startsWith("Claude") -> m.copy(motorId = "claude", modo = "Edita y pregunta lo delicado", esfuerzo = "Alto")
-        else -> m.copy(motorId = "openai", modo = "Escribe en el proyecto", esfuerzo = "Medio")
-    }
+@Serializable
+private data class MiembroDto(
+    val miembroId: Int = 0,
+    val nombre: String = "",
+    val agente: Boolean = true,
+    val rolId: Int = 0,
+    val especialidad: String = "",
+    val motorCodigo: String = "",
+    val modelo: String = "",
+    val modo: String = "",
+    val esfuerzo: String = "",
+    val instrucciones: String = "",
+    val busquedaWeb: Boolean = false,
+    val limiteTarea: Double? = null,
+    val palabra: String = "Libre",
+    val conectado: Boolean = true
+)
 
-    private val todas = CatalogoAcciones.flatMap { it.acciones }
-    private val comunes = listOf("Escribir en el proyecto", "Leer el repositorio", "Ver la bitácora", "Pedir autorizaciones", "Mover de estado", "Dividir en pasos")
-    private val _roles = MutableStateFlow(
-        listOf(
-            Rol(1, "Project Manager", "Coordina, reparte y autoriza", nivelesDe(todas - setOf("Desplegar al servidor", "Cambiar la base de datos", "Administrar roles"), listOf("Desplegar al servidor", "Cambiar la base de datos"))),
-            Rol(2, "Programador", "Construye y corrige", nivelesDe(comunes + listOf("Modificar código", "Compilar y probar", "Hacer commit", "Crear tareas"), listOf("Subir a GitHub", "Cambiar la base de datos", "Llamar al líder"))),
-            Rol(3, "Diseñador", "Define cómo se ve y se usa", nivelesDe(comunes + listOf("Crear tareas", "Intervenir sin que le pregunten"), listOf("Modificar código", "Hacer commit"))),
-            Rol(4, "Calidad y seguridad", "Prueba antes de entregar", nivelesDe(comunes + listOf("Compilar y probar", "Crear tareas", "Reabrir tareas"), listOf("Cerrar tareas", "Llamar al líder"))),
-            Rol(5, "Soporte", "Acompaña a los clientes", nivelesDe(listOf("Escribir en el proyecto", "Ver la bitácora", "Llamar al líder"), listOf("Crear tareas"))),
-            Rol(6, "Arquitecto", "Cuida las decisiones técnicas", nivelesDe(comunes + listOf("Crear tareas", "Cambiar prioridad", "Intervenir sin que le pregunten", "Convocar reuniones"), listOf("Modificar código", "Cambiar la base de datos"))),
-            Rol(7, "Operaciones", "Servidores e instaladores", nivelesDe(comunes + listOf("Compilar y probar", "Generar instaladores"), listOf("Desplegar al servidor", "Cambiar la base de datos"))),
-            Rol(8, "Documentador", "Anota y resume", nivelesDe(listOf("Escribir en el proyecto", "Ver la bitácora", "Resumir acuerdos", "Leer el repositorio"), listOf("Crear tareas")))
-        )
-    )
-    private val _reglas = MutableStateFlow(
-        listOf(
-            Regla(1, "Escalar al líder humano", "Si nadie por encima puede autorizar, el Project Manager te llama."),
-            Regla(2, "Silencio inmediato", "Si un humano dice \"cállate\", el agente deja de hablar."),
-            Regla(3, "Turnos en reuniones", "Cada quien expone su idea antes de debatir."),
-            Regla(4, "Toda tarea con responsable", "Ninguna tarea queda sin alguien que responda por ella."),
-            Regla(5, "No molestar de noche", "Entre 10 p. m. y 7 a. m. solo llamadas urgentes.", false)
-        )
-    )
-    init {
-        _miembros.update { lista -> lista.map(::conMotor) }
-    }
+@Serializable
+private data class RolDto(
+    val rolId: Int = 0,
+    val nombre: String = "",
+    val descripcion: String = "",
+    val acciones: Map<String, String> = emptyMap()
+)
 
+@Serializable
+private data class ReglaDto(
+    val reglaId: Int = 0,
+    val titulo: String = "",
+    val detalle: String = "",
+    val activa: Boolean = true
+)
+
+@Serializable
+private data class OcupacionDto(
+    val titulo: String = "",
+    val estadoTarea: String = "",
+    val responsables: List<Int> = emptyList()
+)
+
+private const val MIEMBROS = "/api/equipo/miembros"
+private const val ROLES = "/api/equipo/roles"
+private const val REGLAS = "/api/equipo/reglas"
+private const val MODULO = "equipo"
+
+class EquipoRepositoryImpl(private val conexion: Conexion) : EquipoRepository {
+    private val _miembros = MutableStateFlow<List<Miembro>>(emptyList())
+    private val _roles = MutableStateFlow<List<Rol>>(emptyList())
+    private val _reglas = MutableStateFlow<List<Regla>>(emptyList())
     override val miembros = _miembros.asStateFlow()
     override val roles = _roles.asStateFlow()
     override val reglas = _reglas.asStateFlow()
 
-    override fun guardarMiembro(miembro: Miembro) = _miembros.update { lista ->
-        if (lista.any { it.id == miembro.id }) lista.map { if (it.id == miembro.id) miembro else it }
-        else lista + miembro.copy(id = (lista.maxOfOrNull { it.id } ?: 0) + 1)
+    init {
+        conexion.observar(setOf(MODULO, "proyectos"), ::refrescar) {
+            _miembros.value = emptyList()
+            _roles.value = emptyList()
+            _reglas.value = emptyList()
+        }
     }
 
-    override fun eliminarMiembro(id: Int) = _miembros.update { lista -> lista.filterNot { it.id == id } }
-
-    override fun guardarRol(rol: Rol) = _roles.update { lista ->
-        if (lista.any { it.id == rol.id }) lista.map { if (it.id == rol.id) rol else it }
-        else lista + rol.copy(id = (lista.maxOfOrNull { it.id } ?: 0) + 1)
+    private suspend fun refrescar() {
+        conexion.lista<RolDto>("$ROLES/getAll")?.let { lista ->
+            _roles.value = lista.sortedBy { it.rolId }.map { dto ->
+                Rol(dto.rolId, dto.nombre, dto.descripcion, dto.acciones.mapValues { entrada -> Nivel.entries.firstOrNull { it.name == entrada.value } ?: Nivel.No })
+            }
+        }
+        val tareas = conexion.lista<OcupacionDto>("/api/proyectos/tareas/getAll").orEmpty().filter { it.estadoTarea != "Hecha" }
+        conexion.lista<MiembroDto>("$MIEMBROS/getAll")?.let { lista ->
+            _miembros.value = lista.sortedBy { it.miembroId }.map { dto ->
+                Miembro(
+                    id = dto.miembroId,
+                    nombre = dto.nombre,
+                    agente = dto.agente,
+                    rolId = dto.rolId,
+                    motor = dto.modelo,
+                    especialidad = dto.especialidad,
+                    tareas = tareas.filter { dto.miembroId in it.responsables }.map { it.titulo },
+                    palabra = EstadoPalabra.entries.firstOrNull { it.name == dto.palabra } ?: EstadoPalabra.Libre,
+                    conectado = dto.conectado,
+                    motorId = dto.motorCodigo,
+                    modo = dto.modo,
+                    esfuerzo = dto.esfuerzo,
+                    instrucciones = dto.instrucciones,
+                    busquedaWeb = dto.busquedaWeb,
+                    limiteTarea = dto.limiteTarea?.let { if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString() }.orEmpty()
+                )
+            }
+        }
+        conexion.lista<ReglaDto>("$REGLAS/getAll")?.let { lista ->
+            _reglas.value = lista.sortedBy { it.reglaId }.map { Regla(it.reglaId, it.titulo, it.detalle, it.activa) }
+        }
     }
 
-    override fun guardarRegla(regla: Regla) = _reglas.update { lista ->
-        if (lista.any { it.id == regla.id }) lista.map { if (it.id == regla.id) regla else it }
-        else lista + regla.copy(id = (lista.maxOfOrNull { it.id } ?: 0) + 1)
+    private fun guardar(base: String, campoId: String, id: Int, cuerpo: JsonObject) {
+        if (id > 0) conexion.enviar(HttpMethod.Put, "$base/update", JsonObject(cuerpo + (campoId to JsonPrimitive(id))), MODULO)
+        else conexion.enviar(HttpMethod.Post, "$base/add", cuerpo, MODULO)
+    }
+
+    override fun guardarMiembro(miembro: Miembro) {
+        _miembros.update { lista -> lista.map { if (it.id == miembro.id) miembro else it } }
+        guardar(MIEMBROS, "miembroId", miembro.id, buildJsonObject {
+            put("nombre", miembro.nombre)
+            put("agente", miembro.agente)
+            put("rolId", miembro.rolId)
+            put("especialidad", miembro.especialidad)
+            put("motorCodigo", miembro.motorId)
+            put("modelo", miembro.motor)
+            put("modo", miembro.modo)
+            put("esfuerzo", miembro.esfuerzo)
+            put("instrucciones", miembro.instrucciones)
+            put("busquedaWeb", miembro.busquedaWeb)
+            miembro.limiteTarea.replace(",", ".").toDoubleOrNull()?.let { put("limiteTarea", it) }
+            put("palabra", miembro.palabra.name)
+            put("conectado", miembro.conectado)
+        })
+    }
+
+    override fun eliminarMiembro(id: Int) {
+        _miembros.update { lista -> lista.filterNot { it.id == id } }
+        conexion.enviar(HttpMethod.Delete, "$MIEMBROS/delete", buildJsonObject { put("miembroId", id) }, MODULO)
+    }
+
+    override fun guardarRol(rol: Rol) {
+        _roles.update { lista -> lista.map { if (it.id == rol.id) rol else it } }
+        guardar(ROLES, "rolId", rol.id, buildJsonObject {
+            put("nombre", rol.nombre)
+            put("descripcion", rol.descripcion)
+            put("acciones", JsonObject(rol.acciones.mapValues { JsonPrimitive(it.value.name) }))
+        })
+    }
+
+    override fun guardarRegla(regla: Regla) {
+        _reglas.update { lista -> lista.map { if (it.id == regla.id) regla else it } }
+        guardar(REGLAS, "reglaId", regla.id, buildJsonObject {
+            put("titulo", regla.titulo)
+            put("detalle", regla.detalle)
+            put("activa", regla.activa)
+        })
     }
 }

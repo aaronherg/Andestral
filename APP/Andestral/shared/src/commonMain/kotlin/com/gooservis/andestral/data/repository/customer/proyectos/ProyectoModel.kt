@@ -9,7 +9,7 @@ enum class Prioridad(val texto: String) { Alta("Alta"), Media("Media"), Baja("Ba
 
 const val LIDER = 0
 
-data class Paso(val texto: String, val hecho: Boolean = false)
+data class Paso(val texto: String, val hecho: Boolean = false, val id: Int = 0)
 
 data class Nota(val autorId: Int, val texto: String, val cuando: String, val cambio: Boolean = false)
 

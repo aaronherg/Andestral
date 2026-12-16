@@ -1,28 +1,62 @@
 package com.gooservis.andestral.data.repository.customer.llamadas
 
+import com.gooservis.andestral.data.repository.general.conexion.Conexion
+import com.gooservis.andestral.data.repository.general.conexion.cuandoTexto
+import io.ktor.http.HttpMethod
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
-class LlamadaRepositoryImpl : LlamadaRepository {
-    private val _llamadas = MutableStateFlow(
-        listOf(
-            Llamada(1, 1, "Autorización para publicar", "Hoy 11:20 a. m.", "3 min", TipoLlamada.Entrante, "Atlas pidió permiso para subir la versión de prueba. Quedó aprobada."),
-            Llamada(2, 2, "Estado del proyecto", "Hoy 9:05 a. m.", "6 min", TipoLlamada.Saliente, "Nova explicó el avance: falta la pantalla de reuniones."),
-            Llamada(3, 3, "Duda sobre el color", "Ayer 4:40 p. m.", "—", TipoLlamada.Perdida, "Lumen quería confirmar el color de las alertas."),
-            Llamada(4, 5, "Cliente esperando respuesta", "Lunes 2:15 p. m.", "2 min", TipoLlamada.Entrante, "María pidió apoyo con un cliente.")
-        )
-    )
+@Serializable
+private data class LlamadaDto(
+    val llamadaId: Int = 0,
+    val miembroId: Int = 0,
+    val motivo: String = "",
+    val tipo: String = "Saliente",
+    val segundos: Int = 0,
+    val resumen: String = "",
+    val fechaCreacion: String = ""
+)
+
+private const val LLAMADAS = "/api/comunicaciones/llamadas"
+private const val MODULO = "comunicaciones"
+
+class LlamadaRepositoryImpl(private val conexion: Conexion) : LlamadaRepository {
+    private val _llamadas = MutableStateFlow<List<Llamada>>(emptyList())
     override val llamadas = _llamadas.asStateFlow()
 
-    override fun conversacion(miembroId: Int) = listOf(
-        Frase(true, "Hola, líder. Te llamo porque necesito tu visto bueno."),
-        Frase(false, "Cuéntame, ¿qué necesitas?"),
-        Frase(true, "La versión de prueba está lista y todas las revisiones pasaron."),
-        Frase(false, "¿Queda algo pendiente?"),
-        Frase(true, "Solo publicar. Si me autorizas, lo hago ahora y te aviso al terminar."),
-        Frase(false, "Adelante.")
-    )
+    init {
+        conexion.observar(setOf(MODULO), ::refrescar) { _llamadas.value = emptyList() }
+    }
 
-    override fun registrar(llamada: Llamada) = _llamadas.update { lista -> listOf(llamada.copy(id = lista.maxOf { it.id } + 1)) + lista }
+    private suspend fun refrescar() {
+        conexion.lista<LlamadaDto>("$LLAMADAS/getAll")?.let { lista ->
+            _llamadas.value = lista.sortedByDescending { it.llamadaId }.map {
+                Llamada(
+                    it.llamadaId,
+                    it.miembroId,
+                    it.motivo,
+                    cuandoTexto(it.fechaCreacion),
+                    if (it.segundos == 0) "—" else "${it.segundos / 60} min ${it.segundos % 60} s",
+                    TipoLlamada.entries.firstOrNull { tipo -> tipo.name == it.tipo } ?: TipoLlamada.Saliente,
+                    it.resumen
+                )
+            }
+        }
+    }
+
+    override fun conversacion(miembroId: Int): List<Frase> = emptyList()
+
+    override fun registrar(llamada: Llamada) {
+        val numeros = llamada.duracion.split(" ").mapNotNull { it.toIntOrNull() }
+        conexion.enviar(HttpMethod.Post, "$LLAMADAS/add", buildJsonObject {
+            put("miembroId", llamada.miembroId)
+            put("motivo", llamada.motivo)
+            put("tipo", llamada.tipo.name)
+            put("segundos", if (numeros.size == 2) numeros[0] * 60 + numeros[1] else 0)
+            put("resumen", llamada.resumen)
+        }, MODULO)
+    }
 }

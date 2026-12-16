@@ -1,5 +1,6 @@
 package com.gooservis.andestral.presentation.screens.general.login
 
+import com.gooservis.andestral.librery.Resource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gooservis.andestral.data.repository.customer.sesion.SesionRepository
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class LoginMode { Acceso, MetodoDosFactores, CodigoDosFactores, RecuperarCorreo, RecuperarCodigo, RecuperarClave }
+enum class LoginMode { Acceso, CodigoDosFactores, RecuperarCorreo, RecuperarCodigo, RecuperarClave }
 
 data class LoginUiState(
     val mode: LoginMode = LoginMode.Acceso,
@@ -24,17 +25,21 @@ data class LoginUiState(
     val codigo: String = "",
     val nuevaContrasena: String = "",
     val repetirContrasena: String = "",
-    val medio: String = "",
-    val huellaDisponible: Boolean = true,
+    val desafio: String = "",
+    val huellaDisponible: Boolean = false,
     val mensaje: String? = null,
     val ingresado: Boolean = false
 )
 
-private const val CODIGO_DEMO = "123456"
-
 class LoginViewModel(private val sesionRepository: SesionRepository) : ViewModel() {
-    private val _uiState = MutableStateFlow(LoginUiState(huellaDisponible = sesionRepository.estado.value.usuario.huella))
+    private val _uiState = MutableStateFlow(LoginUiState())
     val uiState = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            sesionRepository.estado.collect { estado -> _uiState.update { it.copy(huellaDisponible = estado.usuario.huella) } }
+        }
+    }
 
     fun onUsuarioChange(valor: String) = _uiState.update { it.copy(usuario = valor, mensaje = null) }
     fun onContrasenaChange(valor: String) = _uiState.update { it.copy(contrasena = valor, mensaje = null) }
@@ -45,14 +50,13 @@ class LoginViewModel(private val sesionRepository: SesionRepository) : ViewModel
     fun volver() = _uiState.update { LoginUiState(usuario = it.usuario, huellaDisponible = it.huellaDisponible) }
     fun recuperar() = _uiState.update { it.copy(mode = LoginMode.RecuperarCorreo, mensaje = null) }
 
-    fun seleccionarMetodo(medio: String) = accion("Enviando código...") {
-        _uiState.update { it.copy(mode = LoginMode.CodigoDosFactores, medio = medio, codigo = "") }
-    }
-
     fun huella() {
         viewModelScope.launch {
-            if (autenticarHuella("Entrar a Andestral")) entrar()
-            else _uiState.update { it.copy(mensaje = "No se pudo verificar la huella.") }
+            if (!autenticarHuella("Entrar a Andestral")) error("No se pudo verificar la huella.")
+            else accion("Verificando...") {
+                val respuesta = sesionRepository.ingresarConHuella()
+                if (respuesta is Resource.Error) error(respuesta.message.orEmpty()) else entrar()
+            }
         }
     }
 
@@ -60,32 +64,54 @@ class LoginViewModel(private val sesionRepository: SesionRepository) : ViewModel
         val s = _uiState.value
         when (s.mode) {
             LoginMode.Acceso ->
-                if (s.usuario.isBlank() || s.contrasena.isBlank()) error("Escribe tu usuario y tu contraseña.")
+                if (s.usuario.isBlank() || s.contrasena.isBlank()) error("Escribe tu correo y tu contraseña.")
                 else accion("Verificando...") {
-                    if (sesionRepository.estado.value.usuario.dosFactores) _uiState.update { it.copy(mode = LoginMode.MetodoDosFactores, mensaje = null) }
-                    else entrar()
+                    when (val respuesta = sesionRepository.ingresar(s.usuario.trim(), s.contrasena)) {
+                        is Resource.Success -> {
+                            val desafio = respuesta.data.orEmpty()
+                            if (desafio.isEmpty()) entrar()
+                            else _uiState.update { it.copy(mode = LoginMode.CodigoDosFactores, desafio = desafio, codigo = "", mensaje = null) }
+                        }
+                        else -> error(respuesta.message.orEmpty())
+                    }
                 }
             LoginMode.CodigoDosFactores ->
-                if (s.codigo != CODIGO_DEMO) error("Código incorrecto.") else accion("Confirmando acceso...") { entrar() }
+                if (s.codigo.length < 6) error("Escribe el código de 6 dígitos.")
+                else accion("Confirmando acceso...") {
+                    val respuesta = sesionRepository.confirmarIngreso(s.desafio, s.codigo)
+                    if (respuesta is Resource.Error) error(respuesta.message.orEmpty()) else entrar()
+                }
             LoginMode.RecuperarCorreo ->
                 if (!s.correo.contains("@")) error("Escribe un correo válido.")
-                else accion("Enviando código...") { _uiState.update { it.copy(mode = LoginMode.RecuperarCodigo, codigo = "") } }
+                else accion("Enviando código...") {
+                    when (val respuesta = sesionRepository.recuperar(s.correo.trim())) {
+                        is Resource.Success -> _uiState.update { it.copy(mode = LoginMode.RecuperarCodigo, desafio = respuesta.data.orEmpty(), codigo = "", mensaje = null) }
+                        else -> error(respuesta.message.orEmpty())
+                    }
+                }
             LoginMode.RecuperarCodigo ->
-                if (s.codigo != CODIGO_DEMO) error("Código incorrecto.") else _uiState.update { it.copy(mode = LoginMode.RecuperarClave, mensaje = null) }
+                if (s.codigo.length < 6) error("Escribe el código de 6 dígitos.")
+                else accion("Comprobando...") {
+                    val respuesta = sesionRepository.validarRecuperacion(s.desafio, s.codigo)
+                    if (respuesta is Resource.Error) error(respuesta.message.orEmpty())
+                    else _uiState.update { it.copy(mode = LoginMode.RecuperarClave, mensaje = null) }
+                }
             LoginMode.RecuperarClave ->
                 if (!claveValida(s.nuevaContrasena, s.repetirContrasena)) error("La contraseña no cumple los requisitos.")
                 else accion("Actualizando...") {
-                    volver()
-                    Notificacion("Listo", "Tu contraseña se actualizó.", NotificationType.Exitoso)
+                    val respuesta = sesionRepository.restablecer(s.desafio, s.codigo, s.nuevaContrasena)
+                    if (respuesta is Resource.Error) error(respuesta.message.orEmpty())
+                    else {
+                        volver()
+                        Notificacion("Listo", "Tu contraseña se actualizó.", NotificationType.Exitoso)
+                    }
                 }
-            LoginMode.MetodoDosFactores -> Unit
         }
     }
 
     private fun error(mensaje: String) = _uiState.update { it.copy(mensaje = mensaje) }
 
     private fun entrar() {
-        sesionRepository.iniciar()
         _uiState.update { it.copy(ingresado = true) }
     }
 }

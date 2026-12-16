@@ -27,6 +27,7 @@
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
     <application
+        android:networkSecurityConfig="@xml/red"
         android:name=".AndestralApplication"
         android:allowBackup="true"
         android:icon="@drawable/logotipo"

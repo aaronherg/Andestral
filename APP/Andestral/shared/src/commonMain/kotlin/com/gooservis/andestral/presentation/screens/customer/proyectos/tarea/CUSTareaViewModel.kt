@@ -12,15 +12,12 @@ import com.gooservis.andestral.data.repository.customer.proyectos.Prioridad
 import com.gooservis.andestral.data.repository.customer.proyectos.Proyecto
 import com.gooservis.andestral.data.repository.customer.proyectos.ProyectoRepository
 import com.gooservis.andestral.data.repository.customer.proyectos.Tarea
-import com.gooservis.andestral.data.repository.customer.trabajo.Entrega
-import com.gooservis.andestral.data.repository.customer.trabajo.EstadoEntrega
 import com.gooservis.andestral.data.repository.customer.trabajo.TrabajoRepository
 import com.gooservis.andestral.librery.accion
 import com.gooservis.andestral.librery.estado
 import com.gooservis.andestral.presentation.component.Notificacion
 import com.gooservis.andestral.presentation.component.NotificationType
 import com.gooservis.andestral.presentation.screens.customer.proyectos.detalle.conEstado
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -79,25 +76,13 @@ class CUSTareaViewModel(
             agente == null -> "Asigna primero un agente como responsable."
             espacio == null -> "El proyecto no tiene lugar de trabajo. Conéctalo en la pestaña Trabajo."
             equipo?.conectada != true -> "El equipo de trabajo está apagado."
-            trabajoRepository.entregas.value.any { it.tareaId == tarea.id && it.estado == EstadoEntrega.Trabajando } -> "Ya hay un agente trabajando en esta tarea."
             else -> null
         }
         if (problema != null || agente == null) {
             Notificacion("No se puede empezar", problema.orEmpty(), NotificationType.Advertencia)
             return
         }
-        val rama = "tarea/" + tarea.titulo.lowercase().replace(Regex("[^a-z0-9áéíóúñ]+"), "-").trim('-').take(40)
-        val entrega = Entrega(0, tarea.proyectoId, tarea.id, agente.id, rama, "Cambios para: ${tarea.titulo}")
-        val id = trabajoRepository.crearEntrega(entrega)
-        proyectoRepository.guardarTarea(tarea.conEstado(EstadoTarea.EnCurso, agente.id).let { it.copy(notas = it.notas + Nota(agente.id, "empezó a trabajar en la rama $rama desde ${equipo?.nombre}", "Ahora", true)) })
-        viewModelScope.launch {
-            delay(6000)
-            trabajoRepository.guardarEntrega(entrega.copy(id = id, estado = EstadoEntrega.EnRevision, archivos = listOf("Cambios de ejemplo.kt", "Pruebas de ejemplo.kt"), agregadas = 128, quitadas = 34))
-            proyectoRepository.tareas.value.firstOrNull { it.id == tarea.id }?.let {
-                proyectoRepository.guardarTarea(it.copy(estado = EstadoTarea.EnRevision, notas = it.notas + Nota(agente.id, "terminó y pidió revisión", "Ahora", true)))
-            }
-            Notificacion("Entrega lista", "${agente.nombre} espera tu revisión.", NotificationType.Informacion)
-        }
+        Notificacion("Falta el Conector", "${agente.nombre} trabajará cuando Andestral Conector esté abierto en ${equipo?.nombre}.", NotificationType.Informacion)
     }
 
     fun eliminar(alTerminar: () -> Unit) {
