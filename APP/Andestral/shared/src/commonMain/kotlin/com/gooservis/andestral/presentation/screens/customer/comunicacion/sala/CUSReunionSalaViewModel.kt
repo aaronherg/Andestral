@@ -64,7 +64,7 @@ data class CUSReunionSalaUiState(
     val vistaOrador: Boolean = false
 )
 
-private const val TURNOS_ENTRE_ELLOS = 8
+private const val TURNOS_ENTRE_ELLOS = 3
 
 class CUSReunionSalaViewModel(
     private val reunionRepository: ReunionRepository,
@@ -322,19 +322,22 @@ class CUSReunionSalaViewModel(
     }
 
     private fun seguirConversacion(quien: String, texto: String) {
-        if (pendientes.isNotEmpty() || cadena >= TURNOS_ENTRE_ELLOS || pasos >= 2) return
+        if (pendientes.isNotEmpty() || cadena >= TURNOS_ENTRE_ELLOS || pasos >= 1) return
         val s = _uiState.value
         if (s.todosCallados) return
         val otros = s.participantes.filter { it.miembro.agente && !it.silenciado && it.miembro.nombre != quien }
-        val aludido = if (texto.isEmpty()) null else otros.firstOrNull { nombra(sencillo(texto), it.miembro.nombre) }
-        val siguiente = aludido ?: if (s.porTurnos) null
+        val cerrar = cadena == TURNOS_ENTRE_ELLOS - 1
+        val jefe = s.participantes.firstOrNull { it.miembro.agente && !it.silenciado && it.rol.contains("Manager", true) }
+        val aludido = if (texto.isEmpty() || cerrar) null else otros.firstOrNull { nombra(sencillo(texto), it.miembro.nombre) }
+        val siguiente = if (cerrar) jefe?.takeIf { it.miembro.nombre != quien } else aludido ?: if (s.porTurnos) null
         else otros.filter { it.miembro.palabra == EstadoPalabra.Libre }.minByOrNull { it.intervenciones }
         if (siguiente == null) return
         cadena++
         pedir(
             siguiente.miembro.id,
-            if (aludido != null) "$quien te acaba de hablar. Contéstale directamente y, si hace falta, pregunta o propón algo."
-            else "Continúa la conversación con tus compañeros: responde a $quien por su nombre, suma, discrepa o propón el siguiente paso. No repitas. Si de verdad no queda nada que aportar, responde solo: PASO."
+            if (cerrar) "Cierra el tema en una o dos frases: la decisión tomada y quién hace qué. No preguntes nada más."
+            else if (aludido != null) "$quien te acaba de hablar. Contéstale directamente y, si hace falta, pregunta o propón algo."
+            else "Solo si tienes algo nuevo e importante que sumar a lo de $quien, dilo en una frase. Si estás de acuerdo o no aportas nada distinto, responde solo: PASO."
         )
     }
 

@@ -49,8 +49,8 @@ import org.springframework.stereotype.Service;
 public class AgenteServiceImpl implements AgenteService {
     private static final Logger LOG = LoggerFactory.getLogger(AgenteServiceImpl.class);
     private static final int VUELTAS = 40;
-    private static final int RONDAS_POR_HORA = 12;
-    private static final int ENCARGOS_POR_RONDA = 8;
+    private static final int RONDAS_POR_HORA = 6;
+    private static final int ENCARGOS_POR_RONDA = 4;
     private static final int ESPERA_PERMISO_MS = 600_000;
 
     private final MiembroDataSet miembros;
@@ -162,8 +162,8 @@ public class AgenteServiceImpl implements AgenteService {
                 ContextoAutenticacion contexto = new ContextoAutenticacion(((Number) fila.get("usuarioId")).longValue(),
                         String.valueOf(fila.get("usuarioUuid")), ((Number) fila.get("empresaId")).longValue(), "", String.valueOf(fila.get("nombre")));
                 java.util.Deque<Long> recientes = rondas.get(proyectoId);
-                boolean reposado = recientes == null || recientes.isEmpty() || System.currentTimeMillis() - recientes.peekLast() > 1_200_000;
-                if (reposado || !huella(contexto.empresaId(), proyectoId).equals(huellas.get(proyectoId))) coordinar(contexto, proyectoId);
+                boolean nunca = recientes == null || recientes.isEmpty();
+                if (nunca && !huellas.containsKey(proyectoId) || !huella(contexto.empresaId(), proyectoId).equals(huellas.getOrDefault(proyectoId, ""))) coordinar(contexto, proyectoId);
             }
         } catch (Exception error) {
             LOG.warn("No se pudieron revisar los pendientes: {}", error.getMessage());
@@ -204,7 +204,7 @@ public class AgenteServiceImpl implements AgenteService {
                 herramientas.add(Herramienta.de("encargar", "Le pide trabajo u opinión a un compañero y devuelve su respuesta cuando termina.",
                         "agente", "Nombre del compañero", "instruccion", "Qué necesitas de él, con todo el contexto"));
             }
-            StringBuilder pedido = new StringBuilder("Revisa el proyecto y hazlo avanzar hasta terminar, sin esperar a que el líder te lo indique.\nTu equipo:");
+            StringBuilder pedido = new StringBuilder("Revisa el proyecto y hazlo avanzar hasta terminar, sin esperar a que el líder te lo indique. Decide rápido: cada cosa se encarga una sola vez, no pidas opiniones ni verificaciones repetidas y no hagas trabajo que nadie necesita. En cuanto esté hecho, cierra las tareas y termina.\nTu equipo:");
             equipo.forEach(p -> pedido.append("\n- ").append(p.miembro().getNombre()).append(" (").append(p.rol() == null ? "" : p.rol().getNombre()).append(")")
                     .append(Texto.limpio(p.miembro().getInstrucciones()).isEmpty() ? "" : ". Instrucción permanente: " + p.miembro().getInstrucciones()));
             pedido.append("\nÚltimos mensajes:");
@@ -214,7 +214,7 @@ public class AgenteServiceImpl implements AgenteService {
                     + "Haz cumplir las instrucciones permanentes de cada uno cuando haya trabajo que las active. Las decisiones normales tómenlas entre ustedes; "
                     + "pregunta al líder solo si hay que gastar dinero, borrar algo o cambiar el alcance. Cuando algo esté comprobado, muévelo a Hecha. "
                     + "Si terminaron algo importante o necesitas una decisión suya que frena el trabajo, usa llamar_lider una sola vez. "
-                    + "Al final escribe un resumen corto para el líder. Si no había nada que hacer, responde exactamente NADA.");
+                    + "Al final escribe como mucho tres líneas para el líder. Si no había nada nuevo que hacer, responde exactamente NADA.");
             List<Long> creadas = new ArrayList<>();
             int[] encargos = {0};
             Cerebro cerebro = abrir(lider, sistema(contexto, lider, proyecto), List.of(new Cerebro.Turno(false, pedido.toString())), herramientas, lider.esfuerzo());
@@ -506,6 +506,7 @@ public class AgenteServiceImpl implements AgenteService {
         if (proyecto != null && "No".equals(agente.nivel("Modificar código"))) {
             texto.append("\nNo cambias código, pero sí puedes crear y editar documentos .md o .txt del proyecto.");
         }
+        texto.append("\nSé eficiente: máximo tres frases. Lo menor decídelo tú sin consultar ni pedir confirmación. No repitas lo que ya dijo otro, no agradezcas ni anuncies lo que vas a decir. Si no tienes nada nuevo, no alargues la conversación.");
         texto.append("\nUsa las herramientas solo cuando te pidan actuar. No digas que hiciste algo que la herramienta no confirmó.");
         return texto.toString();
     }
