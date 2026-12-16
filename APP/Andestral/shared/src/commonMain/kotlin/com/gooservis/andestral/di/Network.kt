@@ -10,7 +10,7 @@ import io.ktor.http.ContentType
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
-const val BASE_URL_API1 = "http://localhost:8086"
+const val BASE_URL_API1 = "http://192.168.1.7:8086"
 
 fun provideKtorClient(): HttpClient {
     return HttpClient {
