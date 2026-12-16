@@ -16,6 +16,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.web.util.HtmlUtils;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
@@ -71,11 +73,11 @@ public class CorreoService {
         }
     }
 
-    public void avisar(String destino, String asunto, String html) {
+    public void avisar(String destino, String asunto, Carta carta) {
         if (!configurado()) return;
         envios.execute(() -> {
             try {
-                enviar(destino, "Andestral · " + asunto, html);
+                enviar(destino, "Andestral · " + asunto, carta);
             } catch (Exception error) {
                 LOG.warn("No se envió el aviso \"{}\": {}", asunto, error.getMessage());
             }
@@ -86,20 +88,26 @@ public class CorreoService {
         return !host.isEmpty() && !usuario.isEmpty() && !contrasena.isEmpty();
     }
 
-    private void enviar(String destino, String asunto, String html) throws Exception {
-        if (!servicioUrl.isEmpty() && !servicioClave.isEmpty()) {
-            porServicio(destino, asunto, html);
-            return;
+    private void enviar(String destino, String asunto, Carta carta) throws Exception {
+        String texto = HtmlUtils.htmlEscape(carta.enTexto(), "UTF-8");
+        try {
+            JavaMailSender mail = emisor.getIfAvailable();
+            if (mail == null) throw new IllegalStateException("No hay servidor de correo");
+            MimeMessage mensaje = mail.createMimeMessage();
+            MimeMessageHelper ayuda = new MimeMessageHelper(mensaje, true, "UTF-8");
+            ayuda.setFrom(remitente, "Andestral");
+            ayuda.setTo(destino);
+            ayuda.setSubject(asunto);
+            ayuda.setText(carta.enTexto(), "<body style=\"margin:0\"><div style=\"display:none;max-height:0;overflow:hidden\">" + texto
+                    + "</div><div style=\"text-align:center;padding:12px 0\"><img src=\"cid:carta\" width=\"600\" alt=\"" + texto
+                    + "\" style=\"width:100%;max-width:600px;height:auto;border:0\"></div></body>");
+            ayuda.addInline("carta", new ByteArrayResource(DibujoCorreo.dibujar(carta)), "image/png");
+            mail.send(mensaje);
+        } catch (Exception error) {
+            if (servicioUrl.isEmpty() || servicioClave.isEmpty()) throw error;
+            LOG.warn("El envío directo falló ({}); se usa el servicio de correo sin dibujo.", error.getClass().getSimpleName());
+            porServicio(destino, asunto, "<div style=\"font:16px/1.7 sans-serif;color:#2b2b30;background:#f5f1e6;border:2px solid #2b2b30;border-radius:22px;max-width:520px;margin:12px auto;padding:28px\">" + texto + "</div>");
         }
-        JavaMailSender mail = emisor.getIfAvailable();
-        if (mail == null) throw new IllegalStateException("No hay servidor de correo");
-        MimeMessage mensaje = mail.createMimeMessage();
-        MimeMessageHelper ayuda = new MimeMessageHelper(mensaje, false, "UTF-8");
-        ayuda.setFrom(remitente, "Andestral");
-        ayuda.setTo(destino);
-        ayuda.setSubject(asunto);
-        ayuda.setText(html, true);
-        mail.send(mensaje);
     }
 
     private void porServicio(String destino, String asunto, String html) throws Exception {
