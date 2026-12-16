@@ -129,7 +129,7 @@ public class AgenteServiceImpl implements AgenteService {
                 historial.add(new Cerebro.Turno(propio, propio ? m.getTexto() : autor + ": " + m.getTexto()));
             });
             while (!historial.isEmpty() && historial.get(0).delAgente()) historial.remove(0);
-            Cerebro cerebro = abrir(agente, sistema(contexto, agente, proyecto), historial, herramientasProyecto(proyecto), agente.esfuerzo());
+            Cerebro cerebro = abrir(agente, sistema(contexto, agente, proyecto), historial, herramientasProyecto(agente, proyecto), agente.esfuerzo());
             respuesta = ciclo(empresaId, agente, cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), parte -> {
             });
         } catch (Exception error) {
@@ -153,7 +153,7 @@ public class AgenteServiceImpl implements AgenteService {
                 + "Contesta en una a tres frases salvo que te pidan detalle.";
         List<Cerebro.Turno> turnos = new ArrayList<>(historial);
         while (!turnos.isEmpty() && turnos.get(0).delAgente()) turnos.remove(0);
-        Cerebro cerebro = abrir(agente, sistema, turnos, proyecto == null ? List.of() : herramientasProyecto(proyecto), "low");
+        Cerebro cerebro = abrir(agente, sistema, turnos, proyecto == null ? List.of() : herramientasProyecto(agente, proyecto), "low");
         List<Long> creadas = new ArrayList<>();
         ciclo(contexto.empresaId(), agente, cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), fragmento);
     }
@@ -345,14 +345,15 @@ public class AgenteServiceImpl implements AgenteService {
             activas.forEach(r -> texto.append("\n- ").append(r.getTitulo()).append(": ").append(Texto.limpio(r.getDetalle())));
         }
         if (proyecto != null && proyecto.getEstacionId() != null) {
-            texto.append("\nTienes acceso a la carpeta del proyecto en el equipo con tus herramientas. Si te piden crear una carpeta o un archivo, hazlo ya con ellas. "
-                    + "Para cambiar código existente crea la tarea si falta y usa trabajar.");
+            texto.append("\nTienes acceso a la carpeta del proyecto en el equipo con tus herramientas. Cuando te pidan hacer algo, hazlo ya, sin preguntar si quieren que lo hagas y sin crear tareas salvo que te las pidan. "
+                    + "Antes de usar una herramienta que tarde, di en una frase corta que ya lo estás haciendo.");
+            if (conRevision(proyecto)) texto.append(" Este proyecto exige revisión: para cambiar archivos existentes crea la tarea si falta y usa trabajar.");
         }
         texto.append("\nUsa las herramientas solo cuando te pidan actuar. No digas que hiciste algo que la herramienta no confirmó.");
         return texto.toString();
     }
 
-    private List<Herramienta> herramientasProyecto(Proyecto proyecto) {
+    private List<Herramienta> herramientasProyecto(Participante agente, Proyecto proyecto) {
         List<Herramienta> lista = new ArrayList<>(List.of(
                 Herramienta.de("crear_tarea", "Crea una tarea en el proyecto y la asigna.", "titulo", "Título corto", "descripcion", "Qué hay que lograr",
                         "responsable", "Nombre del integrante responsable", "prioridad", "Alta, Media o Baja"),
@@ -363,7 +364,17 @@ public class AgenteServiceImpl implements AgenteService {
         lista.add(Herramienta.de("leer_archivo", "Lee un archivo del proyecto.", "ruta", "Ruta relativa"));
         lista.add(Herramienta.de("crear_carpeta", "Crea ahora mismo una carpeta dentro del proyecto.", "ruta", "Ruta relativa"));
         lista.add(Herramienta.de("crear_archivo", "Crea ahora mismo un archivo nuevo. No reemplaza archivos existentes.", "ruta", "Ruta relativa", "contenido", "Contenido"));
-        lista.add(Herramienta.de("trabajar", "Empieza a trabajar una tarea de código, incluidos cambios en archivos existentes; el resultado queda para revisión.", "tarea_id", "Número de la tarea"));
+        if (conRevision(proyecto)) {
+            lista.add(Herramienta.de("trabajar", "Empieza a trabajar una tarea de código, incluidos cambios en archivos existentes; el resultado queda para revisión.", "tarea_id", "Número de la tarea"));
+        } else if ("Plan".equals(agente.motor().getAcceso())) {
+            lista.add(Herramienta.de("hacer", "Hace ahora mismo cualquier trabajo en la carpeta del proyecto: leer, cambiar, crear y ejecutar. Devuelve el resumen de lo hecho.",
+                    "instruccion", "Qué hay que hacer, con todo el detalle que te dieron"));
+        } else {
+            lista.add(Herramienta.de("buscar", "Busca un texto en los archivos.", "texto", "Texto a buscar"));
+            lista.add(Herramienta.de("escribir_archivo", "Crea o reemplaza ahora mismo un archivo completo.", "ruta", "Ruta relativa", "contenido", "Contenido completo"));
+            lista.add(Herramienta.de("editar_archivo", "Sustituye ahora mismo un fragmento que aparece una sola vez.", "ruta", "Ruta relativa", "buscar", "Fragmento exacto", "poner", "Texto nuevo"));
+            lista.add(Herramienta.de("ejecutar", "Ejecuta un comando en la carpeta del proyecto.", "comando", "El comando"));
+        }
         return lista;
     }
 
@@ -417,7 +428,7 @@ public class AgenteServiceImpl implements AgenteService {
                     eventos.cambio(empresaId, "proyectos");
                     return ok(uso, "Anotado.");
                 }
-                case "listar_archivos", "leer_archivo", "crear_carpeta", "crear_archivo" -> {
+                case "listar_archivos", "leer_archivo", "crear_carpeta", "crear_archivo", "buscar", "escribir_archivo", "editar_archivo", "ejecutar", "hacer" -> {
                     return ok(uso, directo(contexto, agente, proyecto, uso));
                 }
                 case "trabajar" -> {
@@ -436,15 +447,43 @@ public class AgenteServiceImpl implements AgenteService {
 
     private String directo(ContextoAutenticacion contexto, Participante agente, Proyecto proyecto, Cerebro.Uso uso) {
         if (proyecto.getEstacionId() == null) throw new IllegalStateException("El proyecto no tiene lugar de trabajo.");
-        boolean crea = uso.nombre().startsWith("crear_");
-        if (crea && agente.soloLee()) throw new IllegalStateException("Tu modo actual no permite crear nada.");
-        String detalle = (crea ? "Crear " : "Leer ") + dato(uso, "ruta") + " en " + proyecto.getNombre();
-        if (crea && agente.preguntaTodo()) pedir(contexto, agente, detalle, "Modificar código");
-        else permitir(contexto, agente, crea ? "Modificar código" : "Leer el repositorio", detalle);
+        String nombre = uso.nombre();
+        boolean lee = nombre.equals("listar_archivos") || nombre.equals("leer_archivo") || nombre.equals("buscar");
+        if (conRevision(proyecto) && !lee && !nombre.startsWith("crear_")) throw new IllegalStateException("Este proyecto exige revisión: usa trabajar.");
+        if (nombre.equals("hacer")) return hacer(contexto, agente, proyecto, dato(uso, "instruccion"));
+        if (!lee && agente.soloLee()) throw new IllegalStateException("Tu modo actual no permite cambiar nada.");
+        String accion = lee ? "Leer el repositorio" : nombre.equals("ejecutar") ? "Compilar y probar" : "Modificar código";
+        String detalle = (nombre.equals("ejecutar") ? "Ejecutar " + dato(uso, "comando") : (lee ? "Leer " : "Cambiar ") + dato(uso, "ruta")) + " en " + proyecto.getNombre();
+        if (!lee && agente.preguntaTodo()) pedir(contexto, agente, detalle, accion);
+        else permitir(contexto, agente, accion, detalle);
         Map<String, Object> datos = new java.util.HashMap<>(uso.datos());
         datos.put("proyectoId", proyecto.getProyectoId());
         datos.put("proyecto", proyecto.getNombre());
-        Map<String, Object> resultado = ordenes.ejecutar(contexto.empresaId(), proyecto.getEstacionId(), "carpeta_" + uso.nombre(), datos, 60);
+        Map<String, Object> resultado = ordenes.ejecutar(contexto.empresaId(), proyecto.getEstacionId(), "carpeta_" + uso.nombre(), datos, 320);
+        return String.valueOf(resultado.getOrDefault("texto", "Listo."));
+    }
+
+    private static boolean conRevision(Proyecto proyecto) {
+        return Boolean.TRUE.equals(proyecto.getRevisionObligatoria());
+    }
+
+    private String hacer(ContextoAutenticacion contexto, Participante agente, Proyecto proyecto, String instruccion) {
+        if (instruccion.isBlank()) throw new IllegalArgumentException("Falta decir qué hacer.");
+        boolean escribir = !agente.soloLee() && !"No".equals(agente.nivel("Modificar código"));
+        if (escribir && (agente.preguntaTodo() || "Permiso".equals(agente.nivel("Modificar código")))) {
+            pedir(contexto, agente, "Hacer en " + proyecto.getNombre() + ": " + instruccion, "Modificar código");
+        }
+        boolean comandos = escribir && !"No".equals(agente.nivel("Compilar y probar"));
+        if (comandos && "Permiso".equals(agente.nivel("Compilar y probar"))) {
+            pedir(contexto, agente, "Ejecutar comandos en " + proyecto.getNombre(), "Compilar y probar");
+        }
+        String sistema = "Eres " + agente.miembro().getNombre() + ", del equipo de " + contexto.nombre() + ". Proyecto: " + proyecto.getNombre()
+                + ". Haz de una vez lo que te piden en esta carpeta, sin pedir confirmación y sin salir de ella. Al terminar di en pocas frases, en español, qué hiciste y qué no pudiste comprobar."
+                + (Texto.limpio(agente.miembro().getInstrucciones()).isEmpty() ? "" : "\nInstrucciones: " + agente.miembro().getInstrucciones());
+        Map<String, Object> datos = Map.of("proyectoId", proyecto.getProyectoId(), "proyecto", proyecto.getNombre(), "motor", agente.motor().getCodigo(),
+                "modelo", agente.modelo(), "esfuerzo", agente.esfuerzo(), "sistema", sistema, "pedido", instruccion, "escribir", escribir, "comandos", comandos);
+        Map<String, Object> resultado = ordenes.ejecutar(contexto.empresaId(), proyecto.getEstacionId(), "carpeta_hacer", datos, 1800);
+        registros.anotar(contexto.empresaId(), agente.miembro().getNombre(), "trabajó directamente en " + proyecto.getNombre(), contexto.usuarioUuid());
         return String.valueOf(resultado.getOrDefault("texto", "Listo."));
     }
 

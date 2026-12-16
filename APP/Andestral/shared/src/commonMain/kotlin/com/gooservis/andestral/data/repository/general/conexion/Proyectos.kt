@@ -15,7 +15,7 @@ data class ProyectoDto(
     val fechaInicio: String? = null,
     val fechaEntrega: String? = null,
     val estacionId: Int? = null,
-    val revisionObligatoria: Boolean = true,
+    val revisionObligatoria: Boolean = false,
     val integrantes: List<Int> = emptyList()
 )
 

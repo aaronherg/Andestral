@@ -31,7 +31,7 @@ class VozRepositoryImpl(private val conexion: Conexion) : VozRepository {
             val dato = runCatching { conexion.json.decodeFromString<LineaVoz>(linea) }.getOrNull() ?: return@flujo
             val error = dato.error.ifEmpty { dato.mensage }
             if (error.isNotEmpty()) send(Trozo(error = error))
-            else send(Trozo(dato.texto, if (dato.audio.isEmpty()) ByteArray(0) else Base64.decode(dato.audio)))
+            else if (dato.texto.isNotEmpty()) send(Trozo(dato.texto, if (dato.audio.isEmpty()) ByteArray(0) else Base64.decode(dato.audio)))
         }
     }
 }

@@ -42,7 +42,7 @@ public class Predeterminados {
             if (p.getMotores() == null) p.setMotores(List.of());
         } else if (parametro instanceof ProyectoAgregarParameters p) {
             if (p.getEstacionId() != null) exigir("estacion", p.getEstacionId(), empresaId);
-            if (p.getRevisionObligatoria() == null) p.setRevisionObligatoria(true);
+            if (p.getRevisionObligatoria() == null) p.setRevisionObligatoria(false);
             if (p.getFechaInicio() == null) p.setFechaInicio(LocalDate.now());
             exigirTodos(p.getIntegrantes(), empresaId);
         } else if (parametro instanceof TareaAgregarParameters p) {

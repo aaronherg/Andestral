@@ -22,6 +22,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -115,7 +116,11 @@ public class VozController {
         });
         try {
             while (true) {
-                CompletableFuture<Frase> siguiente = cola.take();
+                CompletableFuture<Frase> siguiente = cola.poll(10, TimeUnit.SECONDS);
+                if (siguiente == null) {
+                    escribir(salida, Map.of("texto", ""));
+                    continue;
+                }
                 if (siguiente == fin) break;
                 Frase frase = siguiente.join();
                 escribir(salida, Map.of("texto", frase.texto(), "audio", Base64.getEncoder().encodeToString(frase.audio())));

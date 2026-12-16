@@ -46,7 +46,7 @@ public class Ejecutor {
             throw new IOException("Falta elegir en sAndestral la carpeta del proyecto " + datos.path("proyecto").asText() + ".");
         }
         Path repositorio = Path.of(elegida);
-        if (tipo.startsWith("carpeta_")) return directo(tipo, repositorio, datos);
+        if (tipo.startsWith("carpeta_")) return directo(tipo, repositorio, datos, parcial);
         Path trabajo = Configuracion.carpeta().resolve("trabajo").resolve(proyectoId).resolve("tarea-" + datos.path("tareaId").asText());
         String rama = datos.path("rama").asText();
         if (!rama.matches("andestral/tarea-\\d+")) throw new IOException("La rama pedida no es válida.");
@@ -65,7 +65,7 @@ public class Ejecutor {
         };
     }
 
-    private Map<String, Object> directo(String tipo, Path proyecto, JsonNode datos) throws IOException {
+    private Map<String, Object> directo(String tipo, Path proyecto, JsonNode datos, Predicate<String> parcial) throws IOException, InterruptedException {
         String ruta = datos.path("ruta").asText(".");
         return switch (tipo) {
             case "carpeta_listar_archivos" -> texto(listarTodo(proyecto, ruta));
@@ -79,6 +79,11 @@ public class Ejecutor {
                 escribir(proyecto, ruta, datos.path("contenido").asText());
                 yield texto("Archivo creado: " + ruta);
             }
+            case "carpeta_buscar" -> texto(buscar(proyecto, datos.path("texto").asText()));
+            case "carpeta_escribir_archivo" -> escribir(proyecto, ruta, datos.path("contenido").asText());
+            case "carpeta_editar_archivo" -> editar(proyecto, ruta, datos.path("buscar").asText(), datos.path("poner").asText());
+            case "carpeta_ejecutar" -> correr(proyecto, datos.path("comando").asText());
+            case "carpeta_hacer" -> texto(planes.trabajar(datos, proyecto.toRealPath(), datos.path("comandos").asBoolean() && configuracion.datos().comandos, parcial));
             default -> throw new IOException("Orden desconocida: " + tipo);
         };
     }
