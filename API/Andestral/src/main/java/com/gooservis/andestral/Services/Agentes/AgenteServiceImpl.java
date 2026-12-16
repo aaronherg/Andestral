@@ -73,6 +73,7 @@ public class AgenteServiceImpl implements AgenteService {
     private final Map<Long, String> huellas = new ConcurrentHashMap<>();
     private final Map<String, Map<String, Object>> activos = new ConcurrentHashMap<>();
     private final ThreadLocal<Boolean> enLlamada = new ThreadLocal<>();
+    private final Map<Long, Set<Long>> tocadas = new ConcurrentHashMap<>();
     private final ExecutorService trabajos = Executors.newCachedThreadPool();
     private final Set<String> ocupados = ConcurrentHashMap.newKeySet();
     private final Map<Long, ContextoAutenticacion> pendientesDeRonda = new ConcurrentHashMap<>();
@@ -243,6 +244,7 @@ public class AgenteServiceImpl implements AgenteService {
                     ? encargar(contexto, lider, proyecto, equipo, uso, encargos)
                     : ejecutarEnProyecto(contexto, lider, proyecto, uso, creadas), parte -> {
             });
+            cerrarTocadas(contexto, lider);
             if (!resumen.isBlank() && !resumen.strip().startsWith("NADA")) publicar(contexto, proyectoId, lider, resumen, creadas);
             huellas.put(proyectoId, huella(empresaId, proyectoId));
         } catch (Exception error) {
@@ -268,6 +270,7 @@ public class AgenteServiceImpl implements AgenteService {
                     herramientasProyecto(agente, proyecto), agente.esfuerzo());
             String respuesta = ciclo(contexto.empresaId(), agente, cerebro, u -> ejecutarEnProyecto(contexto, agente, proyecto, u, creadas), parte -> {
             });
+            cerrarTocadas(contexto, agente);
             publicar(contexto, proyecto.getProyectoId(), agente, respuesta.isBlank() ? "Listo." : respuesta, creadas);
             return ok(uso, respuesta);
         } catch (Exception error) {
@@ -306,6 +309,7 @@ public class AgenteServiceImpl implements AgenteService {
             Cerebro cerebro = abrir(agente, sistema(contexto, agente, proyecto), historial, herramientasProyecto(agente, proyecto), agente.esfuerzo());
             respuesta = ciclo(empresaId, agente, cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), parte -> {
             });
+            cerrarTocadas(contexto, agente);
         } catch (Exception error) {
             LOG.warn("El agente no pudo responder: {}", error.getMessage());
             respuesta = "No pude responder: " + error.getMessage();
@@ -336,6 +340,7 @@ public class AgenteServiceImpl implements AgenteService {
         enLlamada.set(true);
         try {
             ciclo(contexto.empresaId(), agente, cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), fragmento);
+            cerrarTocadas(contexto, agente);
         } finally {
             enLlamada.remove();
         }
@@ -660,12 +665,27 @@ public class AgenteServiceImpl implements AgenteService {
         datos.put("proyectoId", proyecto.getProyectoId());
         datos.put("proyecto", proyecto.getNombre());
         Map<String, Object> resultado = ordenes.ejecutar(contexto.empresaId(), proyecto.getEstacionId(), "carpeta_" + uso.nombre(), datos, 320);
-        if (tarea != null) nota(contexto, tarea, agente.miembro().getMiembroId(), detalle);
+        if (tarea != null) {
+            nota(contexto, tarea, agente.miembro().getMiembroId(), detalle);
+            tocadas.computeIfAbsent(Thread.currentThread().getId(), k -> new java.util.LinkedHashSet<>()).add(tarea);
+        }
         return String.valueOf(resultado.getOrDefault("texto", "Listo."));
     }
 
     private static boolean conRevision(Proyecto proyecto) {
         return Boolean.TRUE.equals(proyecto.getRevisionObligatoria());
+    }
+
+    private void cerrarTocadas(ContextoAutenticacion contexto, Participante agente) {
+        Set<Long> ids = tocadas.remove(Thread.currentThread().getId());
+        if (ids == null) return;
+        String estado = "Libre".equals(agente.nivel("Cerrar tareas")) || "Libre".equals(agente.nivel("Mover de estado")) ? "Hecha" : "EnRevision";
+        for (Long id : ids) {
+            Tarea tarea = tareas.findById(contexto.empresaId(), id);
+            if (tarea == null || !"EnCurso".equals(tarea.getEstadoTarea())) continue;
+            seguimiento.cambiarEstadoTarea(contexto.empresaId(), id, estado, contexto.usuarioUuid());
+            nota(contexto, id, agente.miembro().getMiembroId(), "terminó la tarea");
+        }
     }
 
     private static boolean destructivo(String texto) {
@@ -683,8 +703,10 @@ public class AgenteServiceImpl implements AgenteService {
         }
         if (tarea == null) {
             tarea = tareas.findAll(empresaId).stream()
-                    .filter(t -> t.getProyectoId().equals(proyecto.getProyectoId()) && "EnCurso".equals(t.getEstadoTarea()) && t.getResponsables().contains(miembroId))
-                    .reduce((a, b) -> b).orElse(null);
+                    .filter(t -> t.getProyectoId().equals(proyecto.getProyectoId()) && t.getResponsables().contains(miembroId)
+                            && ("EnCurso".equals(t.getEstadoTarea()) || "PorHacer".equals(t.getEstadoTarea())))
+                    .min(java.util.Comparator.comparing((Tarea t) -> "EnCurso".equals(t.getEstadoTarea()) ? 0 : 1).thenComparing(Tarea::getTareaId, java.util.Comparator.reverseOrder()))
+                    .orElse(null);
         }
         if (tarea == null) {
             permitir(contexto, agente, "Crear tareas", "Crear la tarea " + titulo);
