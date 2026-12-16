@@ -129,7 +129,7 @@ public class AgenteServiceImpl implements AgenteService {
                 historial.add(new Cerebro.Turno(propio, propio ? m.getTexto() : autor + ": " + m.getTexto()));
             });
             while (!historial.isEmpty() && historial.get(0).delAgente()) historial.remove(0);
-            Cerebro cerebro = abrir(agente, sistema(contexto, agente, proyecto), historial, herramientasProyecto(), agente.esfuerzo());
+            Cerebro cerebro = abrir(agente, sistema(contexto, agente, proyecto), historial, herramientasProyecto(proyecto), agente.esfuerzo());
             respuesta = ciclo(empresaId, agente, cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), parte -> {
             });
         } catch (Exception error) {
@@ -153,19 +153,24 @@ public class AgenteServiceImpl implements AgenteService {
                 + "Contesta en una a tres frases salvo que te pidan detalle.";
         List<Cerebro.Turno> turnos = new ArrayList<>(historial);
         while (!turnos.isEmpty() && turnos.get(0).delAgente()) turnos.remove(0);
-        Cerebro cerebro = abrir(agente, sistema, turnos, proyecto == null ? List.of() : herramientasProyecto(), "low");
+        Cerebro cerebro = abrir(agente, sistema, turnos, proyecto == null ? List.of() : herramientasProyecto(proyecto), "low");
         List<Long> creadas = new ArrayList<>();
         ciclo(contexto.empresaId(), agente, cerebro, uso -> ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas), fragmento);
     }
 
     @Override
     public void trabajar(ContextoAutenticacion contexto, Long tareaId) {
-        Long empresaId = contexto.empresaId();
-        Tarea tarea = tareaId == null ? null : tareas.findById(empresaId, tareaId);
+        Tarea tarea = tareaId == null ? null : tareas.findById(contexto.empresaId(), tareaId);
         if (tarea == null) throw new IllegalArgumentException("La tarea no existe.");
+        iniciarTrabajo(contexto, tarea, null);
+    }
+
+    private void iniciarTrabajo(ContextoAutenticacion contexto, Tarea tarea, Long preferido) {
+        Long empresaId = contexto.empresaId();
+        Long tareaId = tarea.getTareaId();
         Proyecto proyecto = proyectos.findById(empresaId, tarea.getProyectoId());
-        Miembro miembro = tarea.getResponsables().stream().map(id -> miembros.findById(empresaId, id))
-                .filter(m -> m != null && Boolean.TRUE.equals(m.getAgente())).findFirst()
+        Miembro miembro = preferido != null ? miembros.findById(empresaId, preferido) : tarea.getResponsables().stream()
+                .map(id -> miembros.findById(empresaId, id)).filter(m -> m != null && Boolean.TRUE.equals(m.getAgente())).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Asigna primero un agente como responsable."));
         Participante agente = exigir(empresaId, miembro);
         if (proyecto.getEstacionId() == null) throw new IllegalArgumentException("El proyecto no tiene lugar de trabajo. Conéctalo en la pestaña Trabajo.");
@@ -339,16 +344,27 @@ public class AgenteServiceImpl implements AgenteService {
             texto.append("\nReglas del equipo que debes respetar:");
             activas.forEach(r -> texto.append("\n- ").append(r.getTitulo()).append(": ").append(Texto.limpio(r.getDetalle())));
         }
+        if (proyecto != null && proyecto.getEstacionId() != null) {
+            texto.append("\nTienes acceso a la carpeta del proyecto en el equipo con tus herramientas. Si te piden crear una carpeta o un archivo, hazlo ya con ellas. "
+                    + "Para cambiar código existente crea la tarea si falta y usa trabajar.");
+        }
         texto.append("\nUsa las herramientas solo cuando te pidan actuar. No digas que hiciste algo que la herramienta no confirmó.");
         return texto.toString();
     }
 
-    private List<Herramienta> herramientasProyecto() {
-        return List.of(
+    private List<Herramienta> herramientasProyecto(Proyecto proyecto) {
+        List<Herramienta> lista = new ArrayList<>(List.of(
                 Herramienta.de("crear_tarea", "Crea una tarea en el proyecto y la asigna.", "titulo", "Título corto", "descripcion", "Qué hay que lograr",
                         "responsable", "Nombre del integrante responsable", "prioridad", "Alta, Media o Baja"),
                 Herramienta.de("mover_tarea", "Cambia el estado de una tarea.", "tarea_id", "Número de la tarea", "estado", "PorHacer, EnCurso, EnRevision o Hecha"),
-                Herramienta.de("anotar", "Deja una nota en una tarea.", "tarea_id", "Número de la tarea", "texto", "La nota"));
+                Herramienta.de("anotar", "Deja una nota en una tarea.", "tarea_id", "Número de la tarea", "texto", "La nota")));
+        if (proyecto.getEstacionId() == null) return lista;
+        lista.add(Herramienta.de("listar_archivos", "Lista la carpeta del proyecto en el equipo.", "ruta", "Carpeta relativa; usa . para la raíz"));
+        lista.add(Herramienta.de("leer_archivo", "Lee un archivo del proyecto.", "ruta", "Ruta relativa"));
+        lista.add(Herramienta.de("crear_carpeta", "Crea ahora mismo una carpeta dentro del proyecto.", "ruta", "Ruta relativa"));
+        lista.add(Herramienta.de("crear_archivo", "Crea ahora mismo un archivo nuevo. No reemplaza archivos existentes.", "ruta", "Ruta relativa", "contenido", "Contenido"));
+        lista.add(Herramienta.de("trabajar", "Empieza a trabajar una tarea de código, incluidos cambios en archivos existentes; el resultado queda para revisión.", "tarea_id", "Número de la tarea"));
+        return lista;
     }
 
     private List<Herramienta> herramientasCodigo() {
@@ -401,6 +417,14 @@ public class AgenteServiceImpl implements AgenteService {
                     eventos.cambio(empresaId, "proyectos");
                     return ok(uso, "Anotado.");
                 }
+                case "listar_archivos", "leer_archivo", "crear_carpeta", "crear_archivo" -> {
+                    return ok(uso, directo(contexto, agente, proyecto, uso));
+                }
+                case "trabajar" -> {
+                    Tarea tarea = tarea(empresaId, proyecto, uso);
+                    iniciarTrabajo(contexto, tarea, miembroId);
+                    return ok(uso, "Empecé a trabajar en la tarea #" + tarea.getTareaId() + ". Al terminar quedará para revisión.");
+                }
                 default -> {
                     return error(uso, "Herramienta desconocida.");
                 }
@@ -408,6 +432,20 @@ public class AgenteServiceImpl implements AgenteService {
         } catch (Exception error) {
             return error(uso, error.getMessage());
         }
+    }
+
+    private String directo(ContextoAutenticacion contexto, Participante agente, Proyecto proyecto, Cerebro.Uso uso) {
+        if (proyecto.getEstacionId() == null) throw new IllegalStateException("El proyecto no tiene lugar de trabajo.");
+        boolean crea = uso.nombre().startsWith("crear_");
+        if (crea && agente.soloLee()) throw new IllegalStateException("Tu modo actual no permite crear nada.");
+        String detalle = (crea ? "Crear " : "Leer ") + dato(uso, "ruta") + " en " + proyecto.getNombre();
+        if (crea && agente.preguntaTodo()) pedir(contexto, agente, detalle, "Modificar código");
+        else permitir(contexto, agente, crea ? "Modificar código" : "Leer el repositorio", detalle);
+        Map<String, Object> datos = new java.util.HashMap<>(uso.datos());
+        datos.put("proyectoId", proyecto.getProyectoId());
+        datos.put("proyecto", proyecto.getNombre());
+        Map<String, Object> resultado = ordenes.ejecutar(contexto.empresaId(), proyecto.getEstacionId(), "carpeta_" + uso.nombre(), datos, 60);
+        return String.valueOf(resultado.getOrDefault("texto", "Listo."));
     }
 
     private Cerebro.Resultado ejecutarEnEquipo(ContextoAutenticacion contexto, Participante agente, Proyecto proyecto, Tarea tarea, Map<String, Object> base, Cerebro.Uso uso) {

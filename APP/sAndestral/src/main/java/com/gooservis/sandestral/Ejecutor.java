@@ -46,6 +46,7 @@ public class Ejecutor {
             throw new IOException("Falta elegir en sAndestral la carpeta del proyecto " + datos.path("proyecto").asText() + ".");
         }
         Path repositorio = Path.of(elegida);
+        if (tipo.startsWith("carpeta_")) return directo(tipo, repositorio, datos);
         Path trabajo = Configuracion.carpeta().resolve("trabajo").resolve(proyectoId).resolve("tarea-" + datos.path("tareaId").asText());
         String rama = datos.path("rama").asText();
         if (!rama.matches("andestral/tarea-\\d+")) throw new IOException("La rama pedida no es válida.");
@@ -64,7 +65,46 @@ public class Ejecutor {
         };
     }
 
+    private Map<String, Object> directo(String tipo, Path proyecto, JsonNode datos) throws IOException {
+        String ruta = datos.path("ruta").asText(".");
+        return switch (tipo) {
+            case "carpeta_listar_archivos" -> texto(listarTodo(proyecto, ruta));
+            case "carpeta_leer_archivo" -> texto(leer(proyecto, ruta));
+            case "carpeta_crear_carpeta" -> {
+                Files.createDirectories(resolver(proyecto, ruta));
+                yield texto("Carpeta creada: " + ruta);
+            }
+            case "carpeta_crear_archivo" -> {
+                if (Files.exists(resolver(proyecto, ruta))) throw new IOException("Ese archivo ya existe. Para cambiarlo usa una tarea.");
+                escribir(proyecto, ruta, datos.path("contenido").asText());
+                yield texto("Archivo creado: " + ruta);
+            }
+            default -> throw new IOException("Orden desconocida: " + tipo);
+        };
+    }
+
+    private String listarTodo(Path proyecto, String ruta) throws IOException {
+        Path base = resolver(proyecto, ".");
+        try (var hijos = Files.list(resolver(proyecto, ruta))) {
+            String lista = hijos.filter(p -> !IGNORADAS.contains(p.getFileName().toString()))
+                    .map(p -> base.relativize(p).toString().replace('\\', '/') + (Files.isDirectory(p) ? "/" : ""))
+                    .sorted().limit(500).collect(java.util.stream.Collectors.joining("\n"));
+            return lista.isEmpty() ? "La carpeta está vacía." : lista;
+        }
+    }
+
+    private void iniciarSiEstaVacia(Path repositorio) throws IOException, InterruptedException {
+        if (git(repositorio, "rev-parse", "--verify", "HEAD").codigo() == 0) return;
+        boolean propio = Files.isDirectory(repositorio.resolve(".git"));
+        try (var hijos = Files.list(repositorio)) {
+            if (hijos.anyMatch(p -> !p.getFileName().toString().equals(".git") && !Files.isDirectory(p))) return;
+        }
+        if (!propio) exigir(repositorio, "init", "-q");
+        confirmar(repositorio, "commit", "--allow-empty", "-q", "-m", "Inicio del proyecto");
+    }
+
     private Map<String, Object> preparar(Path repositorio, Path trabajo, String rama) throws IOException, InterruptedException {
+        iniciarSiEstaVacia(repositorio);
         if (git(repositorio, "rev-parse", "--verify", "HEAD").codigo() != 0) {
             throw new IOException("La carpeta del proyecto necesita ser un repositorio Git con al menos un commit.");
         }
