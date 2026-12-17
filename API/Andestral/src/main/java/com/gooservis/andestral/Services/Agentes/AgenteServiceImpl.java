@@ -73,6 +73,7 @@ public class AgenteServiceImpl implements AgenteService {
     private final Map<Long, String> huellas = new ConcurrentHashMap<>();
     private final Map<String, Map<String, Object>> activos = new ConcurrentHashMap<>();
     private final ThreadLocal<Boolean> enLlamada = new ThreadLocal<>();
+    private final Map<String, String> esperando = new ConcurrentHashMap<>();
     private final Map<Long, Set<Long>> tocadas = new ConcurrentHashMap<>();
     private final ExecutorService trabajos = Executors.newCachedThreadPool();
     private final Set<String> ocupados = ConcurrentHashMap.newKeySet();
@@ -642,9 +643,21 @@ public class AgenteServiceImpl implements AgenteService {
                     return error(uso, "Herramienta desconocida.");
                 }
             }
+        } catch (PermisoPendiente pendiente) {
+            seguirAlAprobar(contexto, agente, proyecto, uso);
+            return ok(uso, "Quedó pedido el permiso en la app. Apenas lo aprueben lo haces tú solo; dilo así y no lo vuelvas a pedir.");
         } catch (Exception error) {
             return error(uso, error.getMessage());
         }
+    }
+
+    private void seguirAlAprobar(ContextoAutenticacion contexto, Participante agente, Proyecto proyecto, Cerebro.Uso uso) {
+        trabajos.execute(() -> {
+            List<Long> creadas = new ArrayList<>();
+            Cerebro.Resultado resultado = ejecutarEnProyecto(contexto, agente, proyecto, uso, creadas);
+            cerrarTocadas(contexto, agente);
+            publicar(contexto, proyecto.getProyectoId(), agente, resultado.error() ? "No pude hacerlo: " + resultado.contenido() : resultado.contenido(), creadas);
+        });
     }
 
     private String directo(ContextoAutenticacion contexto, Participante agente, Proyecto proyecto, Cerebro.Uso uso) {
@@ -659,7 +672,7 @@ public class AgenteServiceImpl implements AgenteService {
         String detalle = (nombre.equals("ejecutar") ? "Ejecutar " + dato(uso, "comando") : (lee ? "Leer " : "Cambiar ") + dato(uso, "ruta")) + " en " + proyecto.getNombre();
         if (!lee && agente.preguntaTodo()) pedir(contexto, agente, detalle, accion);
         else permitir(contexto, agente, accion, detalle);
-        if (nombre.equals("ejecutar") && destructivo(dato(uso, "comando"))) pedir(contexto, agente, detalle, "Borrar o quitar algo");
+        if (nombre.equals("ejecutar") && comandoDelicado(dato(uso, "comando"))) pedir(contexto, agente, detalle, "Borrar o quitar algo");
         Long tarea = lee ? null : tareaEnCurso(contexto, agente, proyecto, "", detalle);
         Map<String, Object> datos = new java.util.HashMap<>(uso.datos());
         datos.put("proyectoId", proyecto.getProyectoId());
@@ -688,8 +701,13 @@ public class AgenteServiceImpl implements AgenteService {
         }
     }
 
-    private static boolean destructivo(String texto) {
-        return texto.toLowerCase().matches("(?s).*\\b(rm|del|rmdir|rd|erase|format|drop|truncate|delete|borra\\w*|elimina\\w*)\\b.*");
+    static boolean comandoDelicado(String comando) {
+        return comando.toLowerCase().matches("(?s).*\\b(rm|del|rmdir|rd|erase|format|drop|truncate|delete|shutdown|remove-item|stop-computer|restart-computer)\\b.*");
+    }
+
+    static boolean pideBorrar(String instruccion) {
+        String texto = instruccion.toLowerCase().replaceAll("\\b(sin|no|ni|nunca)\\s+(borr|elimin)\\p{L}*", " ");
+        return texto.matches("(?s).*(?<!\\p{L})(borr(a|ar|e|en|es)(lo|la|los|las)?|bórr\\p{L}+|elimin(a|ar|e|en|es)(lo|la|los|las)?|elimín\\p{L}+|delete|drop table|truncate|rm -\\p{L}+|rmdir|shutdown|(apaga|reinicia)(r)? (el|este|la|esta|mi) (equipo|pc|computador|computadora))(?!\\p{L}).*");
     }
 
     private Long tareaEnCurso(ContextoAutenticacion contexto, Participante agente, Proyecto proyecto, String numero, String titulo) {
@@ -744,7 +762,7 @@ public class AgenteServiceImpl implements AgenteService {
                 + (Texto.limpio(agente.miembro().getInstrucciones()).isEmpty() ? "" : "\nInstrucciones: " + agente.miembro().getInstrucciones());
         Map<String, Object> datos = Map.of("proyectoId", proyecto.getProyectoId(), "proyecto", proyecto.getNombre(), "motor", agente.motor().getCodigo(),
                 "modelo", agente.modelo(), "esfuerzo", agente.esfuerzo(), "sistema", sistema, "pedido", instruccion, "escribir", escribir, "comandos", comandos);
-        if (destructivo(instruccion)) pedir(contexto, agente, "Borrar en " + proyecto.getNombre() + ": " + instruccion, "Borrar o quitar algo");
+        if (pideBorrar(instruccion)) pedir(contexto, agente, "Borrar en " + proyecto.getNombre() + ": " + instruccion, "Borrar o quitar algo");
         Long tarea = tareaEnCurso(contexto, agente, proyecto, numero, instruccion);
         String ocupado = ocupar(contexto.empresaId(), proyecto.getProyectoId(), agente, instruccion);
         Map<String, Object> resultado;
@@ -797,12 +815,28 @@ public class AgenteServiceImpl implements AgenteService {
         p.setMotivo(motivo);
         p.setUrgente(false);
         p.setCadena(List.of(agente.miembro().getNombre(), contexto.nombre()));
-        Long id = autorizaciones.create(empresaId, p, contexto.usuarioUuid());
-        eventos.cambio(empresaId, "permisos");
-        if (Boolean.TRUE.equals(enLlamada.get())) {
-            throw new IllegalStateException("Quedó pedido el permiso en la app. Dile al líder que lo apruebe en Permisos; cuando lo haga, lo haces.");
+        Autorizacion pendiente = autorizaciones.findAll(empresaId).stream().filter(a -> agente.miembro().getMiembroId().equals(a.getMiembroId())
+                && recortado.equals(a.getTitulo()) && "Pendiente".equals(a.getEstadoAutorizacion())).findFirst().orElse(null);
+        String llave = agente.miembro().getMiembroId() + "-" + motivo;
+        boolean llamando = Boolean.TRUE.equals(enLlamada.get());
+        if (llamando && esperando.containsKey(llave)) {
+            throw new IllegalStateException("Ya hay un permiso tuyo esperando respuesta en la app. No pidas otro; espera a que lo aprueben.");
         }
-        notificaciones.avisar(contexto, "Pedidos de permiso", agente.miembro().getNombre() + " espera tu permiso", "Entra en Permisos para aprobar o negar.", recortado + "\n" + motivo);
+        Long id = pendiente == null ? autorizaciones.create(empresaId, p, contexto.usuarioUuid()) : pendiente.getAutorizacionId();
+        if (pendiente == null) {
+            eventos.cambio(empresaId, "permisos");
+            notificaciones.avisar(contexto, "Pedidos de permiso", agente.miembro().getNombre() + " espera tu permiso", "Entra en Permisos para aprobar o negar.", recortado + "\n" + motivo);
+        }
+        esperando.put(llave, recortado);
+        if (llamando) throw new PermisoPendiente();
+        try {
+            esperar(empresaId, id);
+        } finally {
+            esperando.remove(llave);
+        }
+    }
+
+    private void esperar(Long empresaId, Long id) {
         long limite = System.currentTimeMillis() + ESPERA_PERMISO_MS;
         while (System.currentTimeMillis() < limite) {
             try {
@@ -817,6 +851,9 @@ public class AgenteServiceImpl implements AgenteService {
             if ("Negada".equals(actual.getEstadoAutorizacion())) throw new IllegalStateException("Te negaron el permiso: " + Texto.limpio(actual.getNota()));
         }
         throw new IllegalStateException("Nadie respondió el pedido de permiso todavía.");
+    }
+
+    private static class PermisoPendiente extends IllegalStateException {
     }
 
     private Tarea tarea(Long empresaId, Proyecto proyecto, Cerebro.Uso uso) {
