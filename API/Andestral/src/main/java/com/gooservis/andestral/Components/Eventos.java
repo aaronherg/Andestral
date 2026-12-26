@@ -1,4 +1,4 @@
-package com.gooservis.andestral.Componentes;
+package com.gooservis.andestral.Components;
 
 import com.gooservis.andestral.Services.TiempoReal.TiempoRealService;
 import java.util.Map;

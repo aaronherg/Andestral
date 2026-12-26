@@ -1,7 +1,7 @@
 package com.gooservis.andestral.Services.Conector;
 
-import com.gooservis.andestral.Componentes.Eventos;
-import com.gooservis.andestral.Componentes.Texto;
+import com.gooservis.andestral.Components.Eventos;
+import com.gooservis.andestral.Components.Texto;
 import com.gooservis.andestral.DAO.Estaciones.VinculoDataSet;
 import com.gooservis.andestral.Services.TiempoReal.TiempoRealService;
 import jakarta.annotation.PostConstruct;

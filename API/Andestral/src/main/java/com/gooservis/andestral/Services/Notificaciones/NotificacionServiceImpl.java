@@ -1,7 +1,7 @@
 package com.gooservis.andestral.Services.Notificaciones;
 
-import com.gooservis.andestral.Componentes.Correo.CorreoService;
-import com.gooservis.andestral.Componentes.Correo.PlantillaCorreo;
+import com.gooservis.andestral.Components.Correo.CorreoService;
+import com.gooservis.andestral.Components.Correo.PlantillaCorreo;
 import com.gooservis.andestral.DAO.Seguridad.AutenticacionDataSet;
 import com.gooservis.andestral.Models.Seguridad.Usuario;
 import com.gooservis.andestral.Security.ContextoAutenticacion;

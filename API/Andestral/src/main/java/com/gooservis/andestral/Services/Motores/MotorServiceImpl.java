@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Services.Motores;
 
-import com.gooservis.andestral.Componentes.Predeterminados;
+import com.gooservis.andestral.Components.Predeterminados;
 import com.gooservis.andestral.DAO.Motores.MotorDataSet;
 import com.gooservis.andestral.Models.Motores.Motor;
 import com.gooservis.andestral.Parameters.Motores.MotorParameters;

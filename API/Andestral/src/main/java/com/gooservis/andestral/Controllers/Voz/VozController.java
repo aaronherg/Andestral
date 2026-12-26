@@ -1,8 +1,8 @@
 package com.gooservis.andestral.Controllers.Voz;
 
-import com.gooservis.andestral.Componentes.Respuestas;
-import com.gooservis.andestral.Componentes.Texto;
-import com.gooservis.andestral.Componentes.Voces;
+import com.gooservis.andestral.Components.Respuestas;
+import com.gooservis.andestral.Components.Texto;
+import com.gooservis.andestral.Components.Voces;
 import com.gooservis.andestral.Models.Equipo.Miembro;
 import com.gooservis.andestral.Services.Equipo.MiembroService;
 import com.gooservis.andestral.Parameters.Voz.VozParameters;

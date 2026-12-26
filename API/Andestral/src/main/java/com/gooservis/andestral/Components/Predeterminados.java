@@ -1,4 +1,4 @@
-package com.gooservis.andestral.Componentes;
+package com.gooservis.andestral.Components;
 
 import com.gooservis.andestral.DAO.General.ValidacionDataSet;
 import com.gooservis.andestral.Parameters.Equipo.MiembroAgregarParameters;

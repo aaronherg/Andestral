@@ -1,8 +1,8 @@
 package com.gooservis.andestral.Services.Agentes;
 
-import com.gooservis.andestral.Componentes.Eventos;
-import com.gooservis.andestral.Componentes.Predeterminados;
-import com.gooservis.andestral.Componentes.Texto;
+import com.gooservis.andestral.Components.Eventos;
+import com.gooservis.andestral.Components.Predeterminados;
+import com.gooservis.andestral.Components.Texto;
 import com.gooservis.andestral.DAO.Equipo.MiembroDataSet;
 import com.gooservis.andestral.DAO.Equipo.ReglaDataSet;
 import com.gooservis.andestral.DAO.Equipo.RolDataSet;

@@ -1,4 +1,4 @@
-package com.gooservis.andestral.Componentes;
+package com.gooservis.andestral.Components;
 
 import java.sql.PreparedStatement;
 import java.sql.Statement;

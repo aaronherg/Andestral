@@ -1,4 +1,4 @@
-package com.gooservis.andestral.Componentes;
+package com.gooservis.andestral.Components;
 
 import com.gooservis.andestral.Parameters.Response.ApiResponse;
 import org.slf4j.Logger;

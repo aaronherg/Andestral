@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Controllers.Equipo;
 
-import com.gooservis.andestral.Componentes.Respuestas;
+import com.gooservis.andestral.Components.Respuestas;
 import com.gooservis.andestral.Parameters.Equipo.ReglaActualizarParameters;
 import com.gooservis.andestral.Parameters.Equipo.ReglaAgregarParameters;
 import com.gooservis.andestral.Parameters.Equipo.ReglaIdParameters;

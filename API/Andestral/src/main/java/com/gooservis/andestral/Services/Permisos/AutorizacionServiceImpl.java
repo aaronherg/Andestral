@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Services.Permisos;
 
-import com.gooservis.andestral.Componentes.Predeterminados;
+import com.gooservis.andestral.Components.Predeterminados;
 import com.gooservis.andestral.DAO.Permisos.AutorizacionDataSet;
 import com.gooservis.andestral.Models.Permisos.Autorizacion;
 import com.gooservis.andestral.Parameters.Permisos.AutorizacionActualizarParameters;

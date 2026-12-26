@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Controllers.TiempoReal;
 
-import com.gooservis.andestral.Componentes.Respuestas;
+import com.gooservis.andestral.Components.Respuestas;
 import com.gooservis.andestral.Parameters.Response.ApiResponse;
 import com.gooservis.andestral.Services.Seguridad.ContextoAutenticacionService;
 import com.gooservis.andestral.Services.TiempoReal.TiempoRealService;

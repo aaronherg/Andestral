@@ -1,6 +1,6 @@
 package com.gooservis.andestral.DAO.Permisos;
 
-import com.gooservis.andestral.Componentes.Texto;
+import com.gooservis.andestral.Components.Texto;
 import com.gooservis.andestral.Models.Permisos.Autorizacion;
 import com.gooservis.andestral.Parameters.Permisos.AutorizacionAgregarParameters;
 import java.sql.PreparedStatement;

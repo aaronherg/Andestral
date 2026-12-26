@@ -1,6 +1,6 @@
 package com.gooservis.andestral.DAO.Estaciones;
 
-import com.gooservis.andestral.Componentes.Insercion;
+import com.gooservis.andestral.Components.Insercion;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.UUID;

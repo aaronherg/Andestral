@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Controllers.Comunicaciones;
 
-import com.gooservis.andestral.Componentes.Respuestas;
+import com.gooservis.andestral.Components.Respuestas;
 import com.gooservis.andestral.Parameters.Comunicaciones.ReunionParameters;
 import com.gooservis.andestral.Parameters.Response.ApiResponse;
 import com.gooservis.andestral.Services.Comunicaciones.ComunicacionService;

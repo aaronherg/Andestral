@@ -1,6 +1,6 @@
 package com.gooservis.andestral.DAO.Estaciones;
 
-import com.gooservis.andestral.Componentes.Texto;
+import com.gooservis.andestral.Components.Texto;
 import com.gooservis.andestral.Models.Estaciones.Estacion;
 import com.gooservis.andestral.Parameters.Estaciones.EstacionAgregarParameters;
 import java.sql.PreparedStatement;

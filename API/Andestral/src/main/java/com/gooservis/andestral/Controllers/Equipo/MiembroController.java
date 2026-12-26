@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Controllers.Equipo;
 
-import com.gooservis.andestral.Componentes.Respuestas;
+import com.gooservis.andestral.Components.Respuestas;
 import com.gooservis.andestral.Parameters.Equipo.MiembroActualizarParameters;
 import com.gooservis.andestral.Parameters.Equipo.MiembroAgregarParameters;
 import com.gooservis.andestral.Parameters.Equipo.MiembroIdParameters;
@@ -23,9 +23,9 @@ public class MiembroController {
     private final MiembroService service;
     private final ContextoAutenticacionService contextoService;
 
-    private final com.gooservis.andestral.Componentes.Voces voces;
+    private final com.gooservis.andestral.Components.Voces voces;
 
-    public MiembroController(MiembroService service, ContextoAutenticacionService contextoService, com.gooservis.andestral.Componentes.Voces voces) {
+    public MiembroController(MiembroService service, ContextoAutenticacionService contextoService, com.gooservis.andestral.Components.Voces voces) {
         this.voces = voces;
         this.service = service;
         this.contextoService = contextoService;

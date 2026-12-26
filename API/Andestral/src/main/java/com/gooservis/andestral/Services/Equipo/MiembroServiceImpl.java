@@ -1,8 +1,8 @@
 package com.gooservis.andestral.Services.Equipo;
 
-import com.gooservis.andestral.Componentes.Predeterminados;
-import com.gooservis.andestral.Componentes.Texto;
-import com.gooservis.andestral.Componentes.Voces;
+import com.gooservis.andestral.Components.Predeterminados;
+import com.gooservis.andestral.Components.Texto;
+import com.gooservis.andestral.Components.Voces;
 import com.gooservis.andestral.DAO.Equipo.MiembroDataSet;
 import com.gooservis.andestral.Models.Equipo.Miembro;
 import com.gooservis.andestral.Parameters.Equipo.MiembroActualizarParameters;

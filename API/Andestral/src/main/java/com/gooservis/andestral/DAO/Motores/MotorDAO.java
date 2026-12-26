@@ -1,6 +1,6 @@
 package com.gooservis.andestral.DAO.Motores;
 
-import com.gooservis.andestral.Componentes.Texto;
+import com.gooservis.andestral.Components.Texto;
 import com.gooservis.andestral.Models.Motores.Motor;
 import com.gooservis.andestral.Parameters.Motores.MotorParameters;
 import java.math.BigDecimal;

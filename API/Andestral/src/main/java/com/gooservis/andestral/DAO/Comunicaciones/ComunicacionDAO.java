@@ -1,6 +1,6 @@
 package com.gooservis.andestral.DAO.Comunicaciones;
 
-import com.gooservis.andestral.Componentes.Insercion;
+import com.gooservis.andestral.Components.Insercion;
 import com.gooservis.andestral.Models.Comunicaciones.Acuerdo;
 import com.gooservis.andestral.Models.Comunicaciones.Frase;
 import com.gooservis.andestral.Models.Comunicaciones.Llamada;

@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Services.Proyectos;
 
-import com.gooservis.andestral.Componentes.Predeterminados;
+import com.gooservis.andestral.Components.Predeterminados;
 import com.gooservis.andestral.DAO.Proyectos.ProyectoDataSet;
 import com.gooservis.andestral.Models.Proyectos.Proyecto;
 import com.gooservis.andestral.Parameters.Proyectos.ProyectoActualizarParameters;

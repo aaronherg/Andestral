@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Services.Estaciones;
 
-import com.gooservis.andestral.Componentes.Predeterminados;
+import com.gooservis.andestral.Components.Predeterminados;
 import com.gooservis.andestral.DAO.Estaciones.EstacionDataSet;
 import com.gooservis.andestral.Models.Estaciones.Estacion;
 import com.gooservis.andestral.Parameters.Estaciones.EstacionActualizarParameters;

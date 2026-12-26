@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Controllers.Motores;
 
-import com.gooservis.andestral.Componentes.Respuestas;
+import com.gooservis.andestral.Components.Respuestas;
 import com.gooservis.andestral.Parameters.Motores.MotorParameters;
 import com.gooservis.andestral.Parameters.Response.ApiResponse;
 import com.gooservis.andestral.Services.Motores.MotorService;

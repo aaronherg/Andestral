@@ -1,7 +1,7 @@
 package com.gooservis.andestral.Services.Permisos;
 
-import com.gooservis.andestral.Componentes.Eventos;
-import com.gooservis.andestral.Componentes.Texto;
+import com.gooservis.andestral.Components.Eventos;
+import com.gooservis.andestral.Components.Texto;
 import com.gooservis.andestral.DAO.Permisos.AutorizacionDataSet;
 import com.gooservis.andestral.DAO.Permisos.RegistroDataSet;
 import com.gooservis.andestral.Models.Permisos.Autorizacion;

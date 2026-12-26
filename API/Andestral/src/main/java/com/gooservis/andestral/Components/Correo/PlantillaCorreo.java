@@ -1,4 +1,4 @@
-package com.gooservis.andestral.Componentes.Correo;
+package com.gooservis.andestral.Components.Correo;
 
 import java.util.ArrayList;
 import java.util.List;

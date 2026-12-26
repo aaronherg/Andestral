@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Controllers.Seguridad;
 
-import com.gooservis.andestral.Componentes.Respuestas;
+import com.gooservis.andestral.Components.Respuestas;
 import com.gooservis.andestral.Parameters.Response.ApiResponse;
 import com.gooservis.andestral.Parameters.Seguridad.AutenticacionParameters;
 import com.gooservis.andestral.Services.Seguridad.AutenticacionService;

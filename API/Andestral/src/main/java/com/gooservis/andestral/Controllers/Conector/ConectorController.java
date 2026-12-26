@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Controllers.Conector;
 
-import com.gooservis.andestral.Componentes.Respuestas;
+import com.gooservis.andestral.Components.Respuestas;
 import com.gooservis.andestral.Parameters.Estaciones.OrdenResultadoParameters;
 import com.gooservis.andestral.Parameters.Response.ApiResponse;
 import com.gooservis.andestral.Services.Conector.OrdenesService;

@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Controllers.Permisos;
 
-import com.gooservis.andestral.Componentes.Respuestas;
+import com.gooservis.andestral.Components.Respuestas;
 import com.gooservis.andestral.Parameters.Permisos.AutorizacionActualizarParameters;
 import com.gooservis.andestral.Parameters.Permisos.AutorizacionAgregarParameters;
 import com.gooservis.andestral.Parameters.Permisos.AutorizacionIdParameters;

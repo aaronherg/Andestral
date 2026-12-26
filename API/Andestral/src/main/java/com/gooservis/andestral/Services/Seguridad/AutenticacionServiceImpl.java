@@ -1,7 +1,7 @@
 package com.gooservis.andestral.Services.Seguridad;
 
-import com.gooservis.andestral.Componentes.Correo.CorreoService;
-import com.gooservis.andestral.Componentes.Texto;
+import com.gooservis.andestral.Components.Correo.CorreoService;
+import com.gooservis.andestral.Components.Texto;
 import com.gooservis.andestral.DAO.Seguridad.AutenticacionDataSet;
 import com.gooservis.andestral.Models.Seguridad.Acceso;
 import com.gooservis.andestral.Models.Seguridad.Sesion;
@@ -9,7 +9,7 @@ import com.gooservis.andestral.Models.Seguridad.Usuario;
 import com.gooservis.andestral.Parameters.Seguridad.AutenticacionParameters;
 import com.gooservis.andestral.Parameters.Seguridad.CuentaParameters;
 import com.gooservis.andestral.Security.ContextoAutenticacion;
-import com.gooservis.andestral.Componentes.Correo.PlantillaCorreo;
+import com.gooservis.andestral.Components.Correo.PlantillaCorreo;
 import com.gooservis.andestral.Security.JwtService;
 import com.gooservis.andestral.Services.General.EmpresaInicialService;
 import java.security.SecureRandom;

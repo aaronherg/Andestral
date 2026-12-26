@@ -1,4 +1,4 @@
-package com.gooservis.andestral.Componentes.Correo;
+package com.gooservis.andestral.Components.Correo;
 
 import java.awt.BasicStroke;
 import java.awt.Color;

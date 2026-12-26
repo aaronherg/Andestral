@@ -1,6 +1,6 @@
 package com.gooservis.andestral.DAO.Proyectos;
 
-import com.gooservis.andestral.Componentes.Insercion;
+import com.gooservis.andestral.Components.Insercion;
 import com.gooservis.andestral.Models.Proyectos.Entrega;
 import com.gooservis.andestral.Models.Proyectos.Mensaje;
 import java.util.List;

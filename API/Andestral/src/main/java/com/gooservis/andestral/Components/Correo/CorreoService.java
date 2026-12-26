@@ -1,4 +1,4 @@
-package com.gooservis.andestral.Componentes.Correo;
+package com.gooservis.andestral.Components.Correo;
 
 import jakarta.annotation.PreDestroy;
 import jakarta.mail.internet.MimeMessage;

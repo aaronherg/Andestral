@@ -1,8 +1,8 @@
 package com.gooservis.andestral.Services.Proyectos;
 
-import com.gooservis.andestral.Componentes.Eventos;
-import com.gooservis.andestral.Componentes.Predeterminados;
-import com.gooservis.andestral.Componentes.Texto;
+import com.gooservis.andestral.Components.Eventos;
+import com.gooservis.andestral.Components.Predeterminados;
+import com.gooservis.andestral.Components.Texto;
 import com.gooservis.andestral.DAO.Proyectos.SeguimientoDataSet;
 import com.gooservis.andestral.DAO.Proyectos.TareaDataSet;
 import com.gooservis.andestral.Models.Proyectos.Entrega;

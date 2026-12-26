@@ -1,4 +1,4 @@
-package com.gooservis.andestral.Componentes;
+package com.gooservis.andestral.Components;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

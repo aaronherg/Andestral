@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Controllers.Estaciones;
 
-import com.gooservis.andestral.Componentes.Respuestas;
+import com.gooservis.andestral.Components.Respuestas;
 import com.gooservis.andestral.Parameters.Estaciones.EstacionActualizarParameters;
 import com.gooservis.andestral.Parameters.Estaciones.EstacionAgregarParameters;
 import com.gooservis.andestral.Parameters.Estaciones.EstacionIdParameters;

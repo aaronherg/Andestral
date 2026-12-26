@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Controllers.Permisos;
 
-import com.gooservis.andestral.Componentes.Respuestas;
+import com.gooservis.andestral.Components.Respuestas;
 import com.gooservis.andestral.Parameters.Permisos.RespuestaParameters;
 import com.gooservis.andestral.Parameters.Response.ApiResponse;
 import com.gooservis.andestral.Services.Permisos.PermisoService;

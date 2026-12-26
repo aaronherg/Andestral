@@ -1,8 +1,8 @@
 package com.gooservis.andestral.Services.Comunicaciones;
 
-import com.gooservis.andestral.Componentes.Eventos;
-import com.gooservis.andestral.Componentes.Predeterminados;
-import com.gooservis.andestral.Componentes.Texto;
+import com.gooservis.andestral.Components.Eventos;
+import com.gooservis.andestral.Components.Predeterminados;
+import com.gooservis.andestral.Components.Texto;
 import com.gooservis.andestral.DAO.Comunicaciones.ComunicacionDataSet;
 import com.gooservis.andestral.DAO.Permisos.RegistroDataSet;
 import com.gooservis.andestral.Models.Comunicaciones.Llamada;

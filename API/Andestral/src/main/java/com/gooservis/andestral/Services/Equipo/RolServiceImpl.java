@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Services.Equipo;
 
-import com.gooservis.andestral.Componentes.Predeterminados;
+import com.gooservis.andestral.Components.Predeterminados;
 import com.gooservis.andestral.DAO.Equipo.RolDataSet;
 import com.gooservis.andestral.Models.Equipo.Rol;
 import com.gooservis.andestral.Parameters.Equipo.RolActualizarParameters;

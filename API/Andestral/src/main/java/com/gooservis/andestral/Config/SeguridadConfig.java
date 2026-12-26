@@ -1,6 +1,6 @@
 package com.gooservis.andestral.Config;
 
-import com.gooservis.andestral.Componentes.KeystoreLoader;
+import com.gooservis.andestral.Components.KeystoreLoader;
 import com.gooservis.andestral.Security.Cifrador;
 import com.gooservis.andestral.Security.JwtService;
 import com.gooservis.andestral.Security.JwtValidationFilter;
